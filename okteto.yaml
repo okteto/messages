@@ -8,15 +8,6 @@ deploy:
     - name: Deploy the frontend subsystem
       command: okteto deploy -f frontend/okteto.yaml --wait
 
-destroy:
-  commands:
-    - name: Destroy the frontend subsystem
-      command: okteto destroy -f frontend/okteto.yaml
-    - name: Destroy the messages subsystem
-      command: okteto destroy -f messages/okteto.yaml --volumes
-    - name: Destroy the accounts subsystem
-      command: okteto destroy -f accounts/okteto.yaml --volumes
-
 test:
   e2e:
     image: golang:1.27-alpine

@@ -1,6 +1,6 @@
 # Messages
 
-Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs/development/divert/). It is small on purpose: two Go subsystems that talk over gRPC, each with its own database, and one queue. Each piece is there to exercise one pattern you meet when you adopt Divert in an application with gRPC, message queues and several databases.
+Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs/development/divert/). It is small on purpose: two Go subsystems that talk over gRPC, each with its own database, one queue, and a web page to use them. Each piece is there to exercise one pattern you meet when you adopt Divert in an application with gRPC, message queues and several databases.
 
 > **Status:** the application is implemented and runs as a full replica. Divert and header propagation are not configured yet: the [Divert patterns](#divert-patterns) section describes the design.
 
@@ -10,9 +10,14 @@ Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs
 flowchart TB
     client(["Client"])
 
-    subgraph gateway["Gateway: api-NAMESPACE (shared host, routed by path)"]
+    subgraph gateway["Gateway: messages-NAMESPACE (shared host, routed by path)"]
+        rfrontend["/"]
         rmessages["/v2/messages"]
         raccounts["/v2/accounts"]
+    end
+
+    subgraph frontendsub["frontend subsystem"]
+        frontend["frontend (web page)"]
     end
 
     subgraph messages["messages subsystem"]
@@ -28,8 +33,10 @@ flowchart TB
         adb[("accounts-postgresql")]
     end
 
+    client --> rfrontend
     client --> rmessages
     client --> raccounts
+    rfrontend --> frontend
     rmessages --> mapi
     raccounts --> aapi
 
@@ -46,7 +53,7 @@ flowchart TB
 
 ## What the app does
 
-You send a message on behalf of an account. The account pays for each message that is delivered.
+You send a message on behalf of an account. The account pays for each message that is delivered. The web page sends messages and shows how each one was delivered, and it uses the same REST APIs as any other client:
 
 1. `POST /v2/messages` reaches `messages-api`. It calls `accounts-grpc` to check that the account exists and has enough balance, stores the message as `queued` and publishes it to its own queue.
 2. `messages-worker` consumes the message, delivers it (a simulated send), calls `accounts-grpc` to charge the account and marks the message as `sent`.
@@ -99,9 +106,15 @@ Owns the accounts and their balances. Other subsystems reach this data only thro
 | `accounts-grpc` | Internal gRPC API with two methods: `Authorize` checks that an account can send a message, and `Charge` deducts the cost of a delivered message. It has no public endpoint. |
 | `accounts-postgresql` | PostgreSQL with the `accounts` database. The components create the schema and the seed accounts with migrations at startup. |
 
+### frontend subsystem
+
+| Component | What it does |
+|---|---|
+| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser, and shows the route trace of each message with one color for each namespace. |
+
 ### Gateway
 
-Both REST APIs share one host, `api-<namespace>`. Each API has its own `HTTPRoute`, matched by path prefix: `/v2/messages` and `/v2/accounts`.
+Every subsystem shares one host, `messages-<namespace>`. Each one has its own `HTTPRoute`, matched by path prefix: `/v2/messages`, `/v2/accounts`, and `/` for the frontend.
 
 ## Deploy
 
@@ -116,14 +129,17 @@ To deploy a single subsystem, use its own Okteto Manifest:
 ```bash
 okteto deploy -f accounts/okteto.yaml
 okteto deploy -f messages/okteto.yaml
+okteto deploy -f frontend/okteto.yaml
 ```
 
 ## Try it
 
-Send a message. Replace the host with the `api` endpoint of your Namespace:
+Open the `messages` endpoint of your Namespace, such as `https://messages-cindy.okteto.example.com`, and send a message from the page. The list shows the status of each message and its route trace.
+
+You can also use the REST APIs directly. Send a message:
 
 ```bash
-curl -X POST https://api-cindy.okteto.example.com/v2/messages \
+curl -X POST https://messages-cindy.okteto.example.com/v2/messages \
   -H "Content-Type: application/json" \
   -d '{"account_id": "demo", "to": "+15550100", "body": "Hello"}'
 ```
@@ -131,8 +147,8 @@ curl -X POST https://api-cindy.okteto.example.com/v2/messages \
 Then read the message, with the `id` of the response, and the balance of the account:
 
 ```bash
-curl https://api-cindy.okteto.example.com/v2/messages/<id>
-curl https://api-cindy.okteto.example.com/v2/accounts/demo
+curl https://messages-cindy.okteto.example.com/v2/messages/<id>
+curl https://messages-cindy.okteto.example.com/v2/accounts/demo
 ```
 
 Run the end-to-end tests against your Namespace:
@@ -157,7 +173,7 @@ In Divert, a Shared Namespace runs the whole application. A developer deploys on
 
 | Pattern | Where Messages exercises it |
 |---|---|
-| Path routing on a shared host | `/v2/messages` and `/v2/accounts` share `api-<namespace>`. With the header, the path of the diverted subsystem goes to the overlay and the other path stays in the Shared Namespace. |
+| Path routing on a shared host | `/v2/messages` and `/v2/accounts` share `messages-<namespace>`. With the header, the path of the diverted subsystem goes to the overlay and the other path stays in the Shared Namespace. |
 | gRPC between services | Divert only `accounts`. `messages-api` keeps running in the Shared Namespace and its gRPC calls must reach the overlay `accounts-grpc`. |
 | Fallback to the Shared Namespace | Divert only `messages`. Its gRPC calls resolve to the shared `accounts-grpc`, because the overlay has none. |
 | Header propagation over HTTP and gRPC | Every component copies the `baggage` header from the request it receives to the requests it makes, including the components you never deploy in your overlay. |

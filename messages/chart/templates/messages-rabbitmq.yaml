@@ -32,11 +32,12 @@ spec:
               value: messages
             - name: RABBITMQ_DEFAULT_VHOST
               value: messages
+          # A TCP probe on purpose: a probe that runs the RabbitMQ CLI before the
+          # broker starts creates the Erlang cookie as root, and the broker crashes.
           readinessProbe:
-            exec:
-              command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-            periodSeconds: 10
-            timeoutSeconds: 10
+            tcpSocket:
+              port: amqp
+            periodSeconds: 5
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq

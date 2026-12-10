@@ -1,8 +1,8 @@
 # Messages
 
-Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs/development/divert/). It is small on purpose: two Go domains that talk over gRPC, one queue and one database per domain. Each piece is there to exercise one pattern you meet when you adopt Divert in an application with gRPC, message queues and several databases.
+Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs/development/divert/). It is small on purpose: two Go subsystems that talk over gRPC, each with its own database, and one queue. Each piece is there to exercise one pattern you meet when you adopt Divert in an application with gRPC, message queues and several databases.
 
-> **Status:** this README describes the design. The code lands in follow-up commits.
+> **Status:** the application is implemented and runs as a full replica. Divert and header propagation are not configured yet: the [Divert patterns](#divert-patterns) section describes the design.
 
 ## Architecture
 
@@ -15,21 +15,17 @@ flowchart TB
         raccounts["/v2/accounts"]
     end
 
-    subgraph messages["messages domain"]
+    subgraph messages["messages subsystem"]
         mapi["messages-api (REST)"]
         mworker["messages-worker"]
+        queue[("messages-rabbitmq")]
+        mdb[("messages-postgresql")]
     end
 
-    subgraph accounts["accounts domain"]
+    subgraph accounts["accounts subsystem"]
         aapi["accounts-api (REST)"]
         agrpc["accounts-grpc (gRPC)"]
-    end
-
-    queue[("RabbitMQ: vhost messages")]
-
-    subgraph postgres["PostgreSQL (one instance)"]
-        mdb[("messages database")]
-        adb[("accounts database")]
+        adb[("accounts-postgresql")]
     end
 
     client --> rmessages
@@ -57,6 +53,8 @@ You send a message on behalf of an account. The account pays for each message th
 3. `GET /v2/messages/{id}` returns the message, its status and its route trace.
 4. `GET /v2/accounts/{id}` returns the account and its current balance.
 
+The application starts with two accounts: `demo`, with a balance of 1000, and `empty`, with no balance. Each delivered message costs 1.
+
 ### Route trace
 
 Every hop that handles a message appends `<component>@<namespace>` to its trace, for both the synchronous hops and the ones that happen after the queue:
@@ -78,56 +76,105 @@ The trace shows which namespace served each step of a request, so you can see wh
 
 ## Components
 
-### messages domain
+Each subsystem is a folder with its Go code, its Helm chart and its Okteto Manifest. A subsystem owns everything it needs: its API, its workers, its database and its queue.
 
-Owns the messages, their status and the queue used to deliver them. No other domain reads its database or its queue.
+### messages subsystem
+
+Owns the messages, their status and the queue used to deliver them. No other subsystem reads its database or its queue.
 
 | Component | What it does |
 |---|---|
-| `messages-api` | REST API behind `/v2/messages`. Authorizes the request against `accounts-grpc`, stores the message and publishes it to the `messages` vhost. |
-| `messages-worker` | Consumes the queue in the `messages` vhost. Delivers each message, charges the account through `accounts-grpc` and updates the message status. |
+| `messages-api` | REST API behind `/v2/messages`. Authorizes the request against `accounts-grpc`, stores the message and publishes it to the queue. |
+| `messages-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the message status. |
+| `messages-postgresql` | PostgreSQL with the `messages` database. The components create the schema with migrations at startup. |
+| `messages-rabbitmq` | RabbitMQ with the `messages` vhost and the `send` queue. |
 
-### accounts domain
+### accounts subsystem
 
-Owns the accounts and their balances. Other domains reach this data only through its gRPC API.
+Owns the accounts and their balances. Other subsystems reach this data only through its gRPC API.
 
 | Component | What it does |
 |---|---|
 | `accounts-api` | REST API behind `/v2/accounts`. Returns an account and its balance. |
 | `accounts-grpc` | Internal gRPC API with two methods: `Authorize` checks that an account can send a message, and `Charge` deducts the cost of a delivered message. It has no public endpoint. |
+| `accounts-postgresql` | PostgreSQL with the `accounts` database. The components create the schema and the seed accounts with migrations at startup. |
 
-### Infrastructure
+### Gateway
 
-| Component | What it does |
-|---|---|
-| Gateway | Exposes both REST APIs on one shared host, `api-<namespace>`. Each API has its own `HTTPRoute`, matched by path prefix. |
-| PostgreSQL | One instance with one database per domain: `messages` and `accounts`. Each domain creates its own schema with migrations at startup, and `accounts` seeds a demo account. |
-| RabbitMQ | One instance with one vhost per domain that needs a queue. Today that is the `messages` vhost. |
+Both REST APIs share one host, `api-<namespace>`. Each API has its own `HTTPRoute`, matched by path prefix: `/v2/messages` and `/v2/accounts`.
+
+## Deploy
+
+The Okteto Manifest in the root of the repository deploys the whole application. It deploys the Okteto Manifest of each subsystem:
+
+```bash
+okteto deploy --wait
+```
+
+To deploy a single subsystem, use its own Okteto Manifest:
+
+```bash
+okteto deploy -f accounts/okteto.yaml
+okteto deploy -f messages/okteto.yaml
+```
+
+## Try it
+
+Send a message. Replace the host with the `api` endpoint of your Namespace:
+
+```bash
+curl -X POST https://api-cindy.okteto.example.com/v2/messages \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "demo", "to": "+15550100", "body": "Hello"}'
+```
+
+Then read the message, with the `id` of the response, and the balance of the account:
+
+```bash
+curl https://api-cindy.okteto.example.com/v2/messages/<id>
+curl https://api-cindy.okteto.example.com/v2/accounts/demo
+```
+
+Run the end-to-end tests against your Namespace:
+
+```bash
+okteto test e2e
+```
+
+## Development
+
+`accounts/proto` has the definition of the gRPC API of the accounts subsystem. Each subsystem keeps its own copy of the generated code, so it builds from its own folder. To regenerate it, install [buf](https://buf.build/docs/cli/installation/), `protoc-gen-go` and `protoc-gen-go-grpc`, and run:
+
+```bash
+make proto
+```
 
 ## Divert patterns
 
-In Divert, a Shared Namespace runs the whole application. A developer deploys only the domain they are changing in their own overlay namespace. Requests that carry the `baggage: okteto-divert=<namespace>` header reach the overlay copy of a service when there is one, and the shared copy otherwise.
+> This section describes the design. It isn't implemented yet.
+
+In Divert, a Shared Namespace runs the whole application. A developer deploys only the subsystem they are changing in their own overlay namespace. Requests that carry the `baggage: okteto-divert=<namespace>` header reach the overlay copy of a service when there is one, and the shared copy otherwise.
 
 | Pattern | Where Messages exercises it |
 |---|---|
-| Path routing on a shared host | `/v2/messages` and `/v2/accounts` share `api-<namespace>`. With the header, the path of the diverted domain goes to the overlay and the other path stays in the Shared Namespace. |
+| Path routing on a shared host | `/v2/messages` and `/v2/accounts` share `api-<namespace>`. With the header, the path of the diverted subsystem goes to the overlay and the other path stays in the Shared Namespace. |
 | gRPC between services | Divert only `accounts`. `messages-api` keeps running in the Shared Namespace and its gRPC calls must reach the overlay `accounts-grpc`. |
 | Fallback to the Shared Namespace | Divert only `messages`. Its gRPC calls resolve to the shared `accounts-grpc`, because the overlay has none. |
 | Header propagation over HTTP and gRPC | Every component copies the `baggage` header from the request it receives to the requests it makes, including the components you never deploy in your overlay. |
 | Header propagation through a queue | `messages-api` copies `baggage` into the headers of the message it publishes. `messages-worker` reads it back and sends it on its gRPC call to `accounts-grpc`. |
-| Service-owned queue | The `messages` overlay deploys `messages-api` and `messages-worker` together with their own RabbitMQ, so every message published in the overlay is consumed in the overlay. |
-| Database per domain | An overlay deploys its own PostgreSQL with the database of the domain it changes, created empty by the migrations. The other domain keeps using its database in the Shared Namespace. |
+| Service-owned queue | The `messages` overlay deploys `messages-api` and `messages-worker` together with `messages-rabbitmq`, so every message published in the overlay is consumed in the overlay. |
+| Database per subsystem | An overlay deploys the PostgreSQL of the subsystem it changes, created empty by the migrations. The other subsystem keeps using its database in the Shared Namespace. |
 | Dedicated endpoint | Each overlay gets its own endpoint for the shared host, which adds the divert header for you. |
 
 ### What an overlay deploys
 
 | You are changing | The overlay deploys | Stays in the Shared Namespace |
 |---|---|---|
-| `messages` | `messages-api`, `messages-worker`, PostgreSQL with the `messages` database and RabbitMQ with the `messages` vhost | `accounts-api`, `accounts-grpc` and their database |
-| `accounts` | `accounts-api`, `accounts-grpc` and PostgreSQL with the `accounts` database | `messages-api`, `messages-worker`, their database and RabbitMQ |
+| `messages` | `messages-api`, `messages-worker`, `messages-postgresql` and `messages-rabbitmq` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` |
+| `accounts` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` | `messages-api`, `messages-worker`, `messages-postgresql` and `messages-rabbitmq` |
 
-The overlay runs its own PostgreSQL and RabbitMQ under the same service names as in the Shared Namespace. A service name resolves to the overlay namespace first, so the components in the overlay connect to their own copies with the same configuration. The data starts empty: the migrations create the schema, and `accounts` seeds its demo account.
+The overlay runs the database and the broker of the subsystem under the same service names as in the Shared Namespace. A service name resolves to the overlay namespace first, so the components in the overlay connect to their own copies with the same configuration. The data starts empty: the migrations create the schema, and `accounts` creates its seed accounts.
 
 ## Not covered yet
 
-Events that several domains consume from one shared exchange. This pattern needs routing at the message level, where each consumer filters messages by the divert header. It comes after the patterns above work end to end.
+Events that several subsystems consume from one shared exchange. This pattern needs routing at the message level, where each consumer filters messages by the divert header. It comes after the patterns above work end to end.

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: messages
+description: The messages subsystem of the Messages app (messages-api, messages-worker, their PostgreSQL and their RabbitMQ)
+type: application
+version: 0.1.0

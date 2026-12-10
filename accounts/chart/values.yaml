@@ -1,0 +1,6 @@
+# The image of the accounts domain. The Okteto Manifest sets it to the image it builds.
+image: ""
+
+postgresql:
+  image: postgres:17-alpine
+  storage: 1Gi

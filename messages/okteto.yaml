@@ -1,0 +1,12 @@
+# Deploys the messages subsystem: messages-api, messages-worker, their PostgreSQL
+# and their RabbitMQ.
+name: messages
+
+build:
+  messages:
+    context: .
+
+deploy:
+  commands:
+    - name: Deploy the messages subsystem
+      command: helm upgrade --install messages chart --set image=${OKTETO_BUILD_MESSAGES_IMAGE}

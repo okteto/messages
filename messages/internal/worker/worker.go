@@ -1,0 +1,65 @@
+// Package worker delivers the messages that messages-api queued.
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	accountsv1 "github.com/okteto/messages/messages/gen/accounts/v1"
+	"github.com/okteto/messages/messages/internal/queue"
+	"github.com/okteto/messages/messages/internal/store"
+)
+
+type Worker struct {
+	Store    *store.Store
+	Accounts accountsv1.AccountsServiceClient
+	// ServedBy identifies this component, such as messages-worker@staging.
+	ServedBy string
+	// DeliveryTime is how long the simulated delivery of a message takes.
+	DeliveryTime time.Duration
+}
+
+// Handle delivers a message, charges its account and stores the result. An
+// error sends the delivery back to the queue.
+func (w *Worker) Handle(ctx context.Context, d queue.Delivery) error {
+	message, err := w.Store.Get(ctx, d.MessageID)
+	if errors.Is(err, store.ErrNotFound) {
+		slog.Warn("dropping a delivery for an unknown message", "message", d.MessageID)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if message.Status != store.StatusQueued {
+		// Delivered before: the broker redelivers when an acknowledgement is lost.
+		return nil
+	}
+
+	// A real application would call its SMS, email or push provider here.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(w.DeliveryTime):
+	}
+
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	charge, err := w.Accounts.Charge(callCtx, &accountsv1.ChargeRequest{AccountId: message.AccountID, MessageId: message.ID})
+	if err != nil {
+		return fmt.Errorf("could not charge the account: %w", err)
+	}
+
+	status, reason := store.StatusSent, ""
+	if !charge.GetCharged() {
+		status, reason = store.StatusFailed, charge.GetReason()
+	}
+	if _, err := w.Store.Finish(ctx, message.ID, status, reason, []string{w.ServedBy, charge.GetServedBy()}); err != nil {
+		return err
+	}
+
+	slog.Info("message processed", "message", message.ID, "status", status, "balance", charge.GetBalance())
+	return nil
+}

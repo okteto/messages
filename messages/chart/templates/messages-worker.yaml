@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messages-worker
+  labels:
+    app.kubernetes.io/name: messages-worker
+    app.kubernetes.io/part-of: messages
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: messages-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: messages-worker
+        app.kubernetes.io/part-of: messages
+    spec:
+      containers:
+        - name: messages-worker
+          image: {{ required "image is required" .Values.image | quote }}
+          args: ["worker"]
+          env:
+            {{- include "messages.env" . | nindent 12 }}
+            - name: DELIVERY_TIME
+              value: {{ .Values.deliveryTime | quote }}

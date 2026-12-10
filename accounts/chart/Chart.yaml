@@ -1,0 +1,5 @@
+apiVersion: v2
+name: accounts
+description: The accounts subsystem of the Messages app (accounts-api, accounts-grpc and their PostgreSQL)
+type: application
+version: 0.1.0

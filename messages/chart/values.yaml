@@ -1,0 +1,13 @@
+# The image of the messages domain. The Okteto Manifest sets it to the image it builds.
+image: ""
+
+# How long the simulated delivery of a message takes.
+deliveryTime: 500ms
+
+postgresql:
+  image: postgres:17-alpine
+  storage: 1Gi
+
+rabbitmq:
+  image: rabbitmq:4-alpine
+  storage: 1Gi

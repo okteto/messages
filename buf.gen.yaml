@@ -1,0 +1,16 @@
+# The accounts domain owns the proto. The messages domain keeps its own copy of
+# the generated client, so each subsystem builds from its own folder.
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: accounts/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: accounts/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go
+    out: messages/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: messages/gen
+    opt: paths=source_relative

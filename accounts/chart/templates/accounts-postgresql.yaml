@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: accounts-postgresql
+  labels:
+    app.kubernetes.io/name: accounts-postgresql
+    app.kubernetes.io/part-of: accounts
+spec:
+  serviceName: accounts-postgresql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: accounts-postgresql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: accounts-postgresql
+        app.kubernetes.io/part-of: accounts
+    spec:
+      containers:
+        - name: postgresql
+          image: {{ .Values.postgresql.image | quote }}
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: accounts
+            - name: POSTGRES_PASSWORD
+              value: accounts
+            - name: POSTGRES_DB
+              value: accounts
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "accounts", "-d", "accounts"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: accounts-postgresql
+  labels:
+    app.kubernetes.io/name: accounts-postgresql
+    app.kubernetes.io/part-of: accounts
+spec:
+  selector:
+    app.kubernetes.io/name: accounts-postgresql
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql

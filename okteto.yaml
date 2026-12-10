@@ -1,15 +1,17 @@
 # Deploys the whole application by deploying the Okteto Manifest of each subsystem.
-name: messages-app
-
 deploy:
   commands:
     - name: Deploy the accounts subsystem
       command: okteto deploy -f accounts/okteto.yaml --wait
     - name: Deploy the messages subsystem
       command: okteto deploy -f messages/okteto.yaml --wait
+    - name: Deploy the frontend subsystem
+      command: okteto deploy -f frontend/okteto.yaml --wait
 
 destroy:
   commands:
+    - name: Destroy the frontend subsystem
+      command: okteto destroy -f frontend/okteto.yaml
     - name: Destroy the messages subsystem
       command: okteto destroy -f messages/okteto.yaml --volumes
     - name: Destroy the accounts subsystem
@@ -23,4 +25,4 @@ test:
       - /go/pkg/mod
       - /root/.cache/go-build
     commands:
-      - API_URL=https://api-${OKTETO_NAMESPACE}.${OKTETO_DOMAIN} go test -v -count=1 ./...
+      - APP_URL=https://messages-${OKTETO_NAMESPACE}.${OKTETO_DOMAIN} go test -v -count=1 ./...

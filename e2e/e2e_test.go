@@ -1,7 +1,7 @@
-// Package e2e tests the Messages app through its public API.
+// Package e2e tests the Messages app through its public endpoint.
 //
-// API_URL is the shared host of the application, such as
-// https://api-staging.okteto.example.com.
+// APP_URL is the shared host of the application, such as
+// https://messages-staging.okteto.example.com.
 package e2e
 
 import (
@@ -37,11 +37,11 @@ type apiError struct {
 
 var client = &http.Client{Timeout: 15 * time.Second}
 
-func apiURL(t *testing.T) string {
+func appURL(t *testing.T) string {
 	t.Helper()
-	url := strings.TrimRight(os.Getenv("API_URL"), "/")
+	url := strings.TrimRight(os.Getenv("APP_URL"), "/")
 	if url == "" {
-		t.Fatal("API_URL is not set")
+		t.Fatal("APP_URL is not set")
 	}
 	return url
 }
@@ -58,7 +58,7 @@ func call(t *testing.T, method, path string, body, out any) int {
 		}
 		reader = bytes.NewReader(payload)
 	}
-	req, err := http.NewRequest(method, apiURL(t)+path, reader)
+	req, err := http.NewRequest(method, appURL(t)+path, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,5 +227,30 @@ func TestAccounts(t *testing.T) {
 
 	if status := call(t, http.MethodGet, "/v2/messages/does-not-exist", nil, &got); status != http.StatusNotFound {
 		t.Fatalf("GET /v2/messages/does-not-exist returned %d, want %d", status, http.StatusNotFound)
+	}
+}
+
+func TestFrontend(t *testing.T) {
+	resp, err := client.Get(appURL(t) + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	page, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(page), "<title>Messages</title>") {
+		t.Fatalf("GET / returned %d and isn't the page of the application", resp.StatusCode)
+	}
+
+	var config struct {
+		ServedBy string `json:"served_by"`
+	}
+	if status := call(t, http.MethodGet, "/config.json", nil, &config); status != http.StatusOK {
+		t.Fatalf("GET /config.json returned %d", status)
+	}
+	if got := strings.Join(components(t, []string{config.ServedBy}), ","); got != "frontend" {
+		t.Fatalf("the page is served by %q, want frontend", config.ServedBy)
 	}
 }

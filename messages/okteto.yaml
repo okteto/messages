@@ -1,7 +1,5 @@
 # Deploys the messages subsystem: messages-api, messages-worker, their PostgreSQL
 # and their RabbitMQ.
-name: messages
-
 build:
   messages:
     context: .

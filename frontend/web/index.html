@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1b1f24;
+      --muted: #667085;
+      --border: #e3e6ea;
+      --accent: #1a66ff;
+      --accent-text: #ffffff;
+      --danger: #c62828;
+      --chip-s: 70%;
+      --chip-bg-l: 92%;
+      --chip-fg-l: 28%;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1216;
+        --card: #181c22;
+        --text: #e8eaed;
+        --muted: #98a2b3;
+        --border: #2a3038;
+        --accent: #5b93ff;
+        --accent-text: #0f1216;
+        --danger: #ff8a80;
+        --chip-s: 40%;
+        --chip-bg-l: 22%;
+        --chip-fg-l: 86%;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+    h2 { margin: 0 0 16px; font-size: 16px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 800px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    label:first-of-type { margin-top: 0; }
+    input, select, textarea, button {
+      width: 100%;
+      font: inherit;
+      color: inherit;
+      border-radius: 8px;
+    }
+    input, select, textarea {
+      padding: 9px 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    textarea { min-height: 84px; resize: vertical; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    button {
+      margin-top: 18px;
+      padding: 10px 14px;
+      border: 0;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .balance { margin-top: 6px; font-size: 13px; color: var(--muted); }
+    .error { margin: 12px 0 0; font-size: 13px; color: var(--danger); }
+    .error:empty { display: none; }
+    .muted { color: var(--muted); }
+    .small { font-size: 13px; }
+
+    .messages { list-style: none; margin: 0; padding: 0; }
+    .message { padding: 16px 0; border-top: 1px solid var(--border); }
+    .message:first-child { padding-top: 0; border-top: 0; }
+    .message:last-child { padding-bottom: 0; }
+    .message-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .message-to { font-weight: 600; }
+    .message-time { margin-left: auto; }
+    .message-body { margin: 6px 0 10px; overflow-wrap: anywhere; }
+    .status {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: hsl(var(--h) var(--chip-s) var(--chip-bg-l));
+      color: hsl(var(--h) 60% var(--chip-fg-l));
+    }
+    .status-queued { --h: 40; }
+    .status-sent { --h: 145; }
+    .status-failed { --h: 5; }
+
+    .trace {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hop {
+      display: inline-flex;
+      flex-direction: column;
+      padding: 5px 10px;
+      border-radius: 8px;
+      line-height: 1.25;
+      background: hsl(var(--h) var(--chip-s) var(--chip-bg-l));
+      color: hsl(var(--h) 60% var(--chip-fg-l));
+    }
+    .hop-component { font-size: 13px; font-weight: 600; }
+    .hop-namespace { font-size: 11px; opacity: 0.85; }
+    .arrow { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Messages</h1>
+      <span class="muted small" id="served-by"></span>
+    </header>
+
+    <div class="layout">
+      <section class="card" aria-labelledby="send-title">
+        <h2 id="send-title">Send a message</h2>
+        <form id="send-form">
+          <label for="account">Account</label>
+          <select id="account" required></select>
+          <div class="balance" id="balance" aria-live="polite"></div>
+
+          <label for="to">To</label>
+          <input id="to" required value="+15550100" autocomplete="off">
+
+          <label for="body">Message</label>
+          <textarea id="body" required>Hello from Messages</textarea>
+
+          <button type="submit" id="send">Send</button>
+          <p class="error" id="send-error" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="messages-title">
+        <h2 id="messages-title">Messages</h2>
+        <p class="error" id="list-error" role="alert"></p>
+        <p class="muted" id="empty" hidden>No messages yet. Send the first one.</p>
+        <ul class="messages" id="messages"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // Calls a REST API of the application. Every API shares the host of this page.
+    async function api(path, options) {
+      const response = await fetch(path, options);
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data && data.error ? data.error : `${response.status} ${response.statusText}`);
+      }
+      return data;
+    }
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    // Each namespace gets its own color, so you can see where every hop ran.
+    const hues = [215, 150, 28, 280, 335, 185];
+    function hueOf(namespace) {
+      let hash = 0;
+      for (const char of namespace) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+      return hues[hash % hues.length];
+    }
+
+    function renderTrace(trace) {
+      const container = element("div", "trace");
+      trace.forEach((entry, index) => {
+        if (index > 0) {
+          const arrow = element("span", "arrow", "→");
+          arrow.setAttribute("aria-hidden", "true");
+          container.append(arrow);
+        }
+        const at = entry.lastIndexOf("@");
+        const component = at < 0 ? entry : entry.slice(0, at);
+        const namespace = at < 0 ? "" : entry.slice(at + 1);
+        const hop = element("span", "hop");
+        hop.style.setProperty("--h", hueOf(namespace));
+        hop.title = entry;
+        hop.append(element("span", "hop-component", component), element("span", "hop-namespace", namespace));
+        container.append(hop);
+      });
+      return container;
+    }
+
+    function renderMessage(message) {
+      const item = element("li", "message");
+
+      const head = element("div", "message-head");
+      head.append(
+        element("span", `status status-${message.status}`, message.status),
+        element("span", "message-to", message.to),
+        element("span", "muted small", message.account_id),
+        element("span", "muted small message-time", new Date(message.created_at).toLocaleTimeString()),
+      );
+      item.append(head, element("p", "message-body", message.body));
+      if (message.error) item.append(element("p", "error", message.error));
+      item.append(renderTrace(message.trace || []));
+      return item;
+    }
+
+    let accounts = [];
+
+    function renderBalance() {
+      const account = accounts.find((a) => a.id === $("account").value);
+      $("balance").textContent = account ? `Balance: ${account.balance}` : "";
+    }
+
+    async function refreshAccounts() {
+      accounts = await api("/v2/accounts");
+      const select = $("account");
+      const selected = select.value || "demo";
+      select.replaceChildren(...accounts.map((account) => {
+        const option = element("option", "", `${account.name} (${account.id})`);
+        option.value = account.id;
+        return option;
+      }));
+      if (accounts.some((a) => a.id === selected)) select.value = selected;
+      renderBalance();
+    }
+
+    async function refreshMessages() {
+      const messages = await api("/v2/messages");
+      $("messages").replaceChildren(...messages.map(renderMessage));
+      $("empty").hidden = messages.length > 0;
+    }
+
+    async function refresh() {
+      try {
+        await Promise.all([refreshAccounts(), refreshMessages()]);
+        $("list-error").textContent = "";
+      } catch (error) {
+        $("list-error").textContent = `Could not load the data: ${error.message}`;
+      }
+    }
+
+    $("account").addEventListener("change", renderBalance);
+
+    $("send-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      $("send").disabled = true;
+      $("send-error").textContent = "";
+      try {
+        await api("/v2/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id: $("account").value, to: $("to").value, body: $("body").value }),
+        });
+      } catch (error) {
+        $("send-error").textContent = `Could not send the message: ${error.message}`;
+      } finally {
+        $("send").disabled = false;
+      }
+      refresh();
+    });
+
+    fetch("/config.json")
+      .then((response) => response.json())
+      .then((config) => { $("served-by").textContent = `Served by ${config.served_by}`; })
+      .catch(() => {});
+
+    refresh();
+    // Messages are delivered in the background, so keep the page up to date.
+    setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+  </script>
+</body>
+</html>

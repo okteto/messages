@@ -1,0 +1,9 @@
+# Deploys the frontend subsystem: the web page of the application.
+build:
+  frontend:
+    context: .
+
+deploy:
+  commands:
+    - name: Deploy the frontend subsystem
+      command: helm upgrade --install frontend chart --set image=${OKTETO_BUILD_FRONTEND_IMAGE}

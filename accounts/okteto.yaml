@@ -1,6 +1,4 @@
 # Deploys the accounts subsystem: accounts-api, accounts-grpc and their PostgreSQL.
-name: accounts
-
 build:
   accounts:
     context: .

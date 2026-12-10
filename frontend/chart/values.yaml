@@ -1,0 +1,2 @@
+# The image of the frontend. The Okteto Manifest sets it to the image it builds.
+image: ""

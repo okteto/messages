@@ -17,41 +17,6 @@ INFO charged service=accounts-grpc namespace=cindy message=faa6e5870599f56a acco
 INFO message sent service=delivery-worker namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
 ```
 
-## Components
-
-Each subsystem is a folder with its Go code, its Helm chart and its Okteto Manifest. A subsystem owns everything it needs: its API, its workers, its database and its queue.
-
-### delivery subsystem
-
-Owns the messages, their status and the queue used to deliver them. No other subsystem reads its database or its queue.
-
-| Component | What it does |
-|---|---|
-| `delivery-api` | REST API behind `/v2/messages`. Authorizes the message against `accounts-grpc`, stores it and publishes it to the queue. It also lists the types of message and their cost. |
-| `delivery-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the status of the message. |
-| `delivery-postgresql` | PostgreSQL with the `delivery` database. The components create the schema with migrations at startup. |
-| `delivery-rabbitmq` | RabbitMQ with the `delivery` vhost and the `send` queue. |
-
-### accounts subsystem
-
-Owns the accounts and their credits. Other subsystems reach this data only through its gRPC API.
-
-| Component | What it does |
-|---|---|
-| `accounts-api` | REST API behind `/v2/accounts`. Returns the accounts and their credits. The web page uses it to show them. |
-| `accounts-grpc` | Internal gRPC API with two methods: `Authorize` checks that an account can pay the cost of a message, and `Charge` deducts that cost when the message is delivered. It has no public endpoint. |
-| `accounts-postgresql` | PostgreSQL with the `accounts` database. The components create the schema and the seed accounts with migrations at startup. |
-
-### frontend subsystem
-
-| Component | What it does |
-|---|---|
-| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser: you choose a type of message and an account, send the message, and see the credits of each account. |
-
-### Gateway
-
-Every subsystem shares one host, `messages-<namespace>`. Each one has its own `HTTPRoute`, matched by path prefix: `/v2/messages`, `/v2/accounts`, and `/` for the frontend.
-
 ## Deploy
 
 The Okteto Manifest in the root of the repository deploys the whole application. It deploys the Okteto Manifest of each subsystem:

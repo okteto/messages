@@ -16,8 +16,6 @@ import (
 type Worker struct {
 	Store    *store.Store
 	Accounts accountsv1.AccountsServiceClient
-	// ServedBy identifies this component, such as delivery-worker@staging.
-	ServedBy string
 	// DeliveryTime is how long the simulated delivery of a message takes.
 	DeliveryTime time.Duration
 }
@@ -47,7 +45,7 @@ func (w *Worker) Handle(ctx context.Context, d queue.Delivery) error {
 
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	charge, err := w.Accounts.Charge(callCtx, &accountsv1.ChargeRequest{AccountId: message.AccountID, MessageId: message.ID})
+	charge, err := w.Accounts.Charge(callCtx, &accountsv1.ChargeRequest{AccountId: message.AccountID, MessageId: message.ID, Amount: message.Cost})
 	if err != nil {
 		return fmt.Errorf("could not charge the account: %w", err)
 	}
@@ -56,10 +54,15 @@ func (w *Worker) Handle(ctx context.Context, d queue.Delivery) error {
 	if !charge.GetCharged() {
 		status, reason = store.StatusFailed, charge.GetReason()
 	}
-	if _, err := w.Store.Finish(ctx, message.ID, status, reason, []string{w.ServedBy, charge.GetServedBy()}); err != nil {
+	if _, err := w.Store.Finish(ctx, message.ID, status, reason); err != nil {
 		return err
 	}
 
-	slog.Info("message processed", "message", message.ID, "status", status, "balance", charge.GetBalance())
+	log := slog.With("message", message.ID, "account", message.AccountID, "type", message.Type, "cost", message.Cost)
+	if status == store.StatusFailed {
+		log.Info("message failed", "reason", reason)
+		return nil
+	}
+	log.Info("message sent")
 	return nil
 }

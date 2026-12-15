@@ -1,4 +1,6 @@
 # Deploys the whole application by deploying the Okteto Manifest of each subsystem.
+icon: https://raw.githubusercontent.com/okteto/messages/main/frontend/web/favicon.png
+
 deploy:
   commands:
     - name: Deploy the accounts subsystem

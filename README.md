@@ -6,80 +6,46 @@ Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    client(["Client"])
+![The architecture of Messages: one Okteto Namespace with the frontend, delivery and accounts subsystems. Three paths of one host lead to frontend, delivery-api and accounts-api. A message goes from delivery-api to RabbitMQ and to delivery-worker, and both call accounts-grpc.](docs/architecture.png)
 
-    subgraph gateway["Gateway: messages-NAMESPACE (shared host, routed by path)"]
-        rfrontend["/"]
-        rmessages["/v2/messages"]
-        raccounts["/v2/accounts"]
-    end
+The application has three subsystems. Each one owns its services, its database and its queue, and they share one host, `messages-<namespace>`, where each path leads to one subsystem.
 
-    subgraph frontendsub["frontend subsystem"]
-        frontend["frontend (web page)"]
-    end
+## What happens when you send a message
 
-    subgraph messages["delivery subsystem"]
-        mapi["delivery-api (REST)"]
-        mworker["delivery-worker"]
-        queue[("delivery-rabbitmq")]
-        mdb[("delivery-postgresql")]
-    end
+On the web page you choose a type of message and the account that pays for it. Each type has a cost in credits:
 
-    subgraph accounts["accounts subsystem"]
-        aapi["accounts-api (REST)"]
-        agrpc["accounts-grpc (gRPC)"]
-        adb[("accounts-postgresql")]
-    end
+| Type | Cost |
+|---|---|
+| Text | 1 credit |
+| Photo | 5 credits |
+| Video | 20 credits |
 
-    client --> rfrontend
-    client --> rmessages
-    client --> raccounts
-    rfrontend --> frontend
-    rmessages --> mapi
-    raccounts --> aapi
+The application starts with two accounts: `personal`, with 100 credits, and `business`, with 1000 credits.
 
-    mapi -->|"gRPC Authorize"| agrpc
-    mapi -->|"publish"| queue
-    queue -->|"consume"| mworker
-    mworker -->|"gRPC Charge"| agrpc
+When you select **Send**, the page calls `POST /v2/messages`. The numbers match the ones in the diagram:
 
-    mapi --> mdb
-    mworker --> mdb
-    aapi --> adb
-    agrpc --> adb
+1. **`delivery-api` receives the request.** The path `/v2/messages` of the shared host leads to it.
+2. **`accounts-grpc` authorizes the message.** `delivery-api` asks it, over gRPC, if the account exists and has enough credits for this type of message. If it doesn't, the request fails and nothing else happens.
+3. **The message goes to the queue.** `delivery-api` stores the message as `queued` in its PostgreSQL, publishes it to RabbitMQ and answers the page. `delivery-worker` takes the message from the queue and delivers it. The delivery is simulated: the worker waits for half a second.
+4. **`accounts-grpc` charges the account.** `delivery-worker` asks it, over gRPC, to deduct the cost of the message from the credits of the account. Then it stores the message as `sent`.
+
+The page waits until the message is `sent`, and then shows the new credits of each account.
+
+### Follow a message in the logs
+
+Every service writes one line to its logs for each step, with its name, its namespace and the id of the message. To see which service handled a message, and in which namespace, read the logs of each service:
+
+```console
+$ kubectl logs deploy/delivery-api
+INFO message queued service=delivery-api namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
+
+$ kubectl logs deploy/accounts-grpc
+INFO authorized service=accounts-grpc namespace=cindy message=faa6e5870599f56a account=business amount=5 balance=1000
+INFO charged service=accounts-grpc namespace=cindy message=faa6e5870599f56a account=business amount=5 balance=995
+
+$ kubectl logs deploy/delivery-worker
+INFO message sent service=delivery-worker namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
 ```
-
-## What the app does
-
-You send a message on behalf of an account. The account pays for each message that is delivered. The web page sends messages and shows how each one was delivered, and it uses the same REST APIs as any other client:
-
-1. `POST /v2/messages` reaches `delivery-api`. It calls `accounts-grpc` to check that the account exists and has enough balance, stores the message as `queued` and publishes it to its own queue.
-2. `delivery-worker` consumes the message, delivers it (a simulated send), calls `accounts-grpc` to charge the account and marks the message as `sent`.
-3. `GET /v2/messages/{id}` returns the message, its status and its route trace.
-4. `GET /v2/accounts/{id}` returns the account and its current balance.
-
-The application starts with two accounts: `demo`, with a balance of 1000, and `empty`, with no balance. Each delivered message costs 1.
-
-### Route trace
-
-Every hop that handles a message appends `<component>@<namespace>` to its trace, for both the synchronous hops and the ones that happen after the queue:
-
-```json
-{
-  "id": "8f3c",
-  "status": "sent",
-  "trace": [
-    "delivery-api@staging",
-    "accounts-grpc@cindy",
-    "delivery-worker@staging",
-    "accounts-grpc@cindy"
-  ]
-}
-```
-
-The trace shows which namespace served each step of a request, so you can see where Divert sent it. The end-to-end tests assert on it.
 
 ## Components
 
@@ -91,26 +57,26 @@ Owns the messages, their status and the queue used to deliver them. No other sub
 
 | Component | What it does |
 |---|---|
-| `delivery-api` | REST API behind `/v2/messages`. Authorizes the request against `accounts-grpc`, stores the message and publishes it to the queue. |
-| `delivery-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the message status. |
+| `delivery-api` | REST API behind `/v2/messages`. Authorizes the message against `accounts-grpc`, stores it and publishes it to the queue. It also lists the types of message and their cost. |
+| `delivery-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the status of the message. |
 | `delivery-postgresql` | PostgreSQL with the `delivery` database. The components create the schema with migrations at startup. |
 | `delivery-rabbitmq` | RabbitMQ with the `delivery` vhost and the `send` queue. |
 
 ### accounts subsystem
 
-Owns the accounts and their balances. Other subsystems reach this data only through its gRPC API.
+Owns the accounts and their credits. Other subsystems reach this data only through its gRPC API.
 
 | Component | What it does |
 |---|---|
-| `accounts-api` | REST API behind `/v2/accounts`. Returns an account and its balance. |
-| `accounts-grpc` | Internal gRPC API with two methods: `Authorize` checks that an account can send a message, and `Charge` deducts the cost of a delivered message. It has no public endpoint. |
+| `accounts-api` | REST API behind `/v2/accounts`. Returns the accounts and their credits. The web page uses it to show them. |
+| `accounts-grpc` | Internal gRPC API with two methods: `Authorize` checks that an account can pay the cost of a message, and `Charge` deducts that cost when the message is delivered. It has no public endpoint. |
 | `accounts-postgresql` | PostgreSQL with the `accounts` database. The components create the schema and the seed accounts with migrations at startup. |
 
 ### frontend subsystem
 
 | Component | What it does |
 |---|---|
-| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser, and shows, for each message, the services that handled it and the namespace where each one ran. |
+| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser: you choose a type of message and an account, send the message, and see the credits of each account. |
 
 ### Gateway
 
@@ -142,22 +108,24 @@ okteto destroy --volumes
 
 ## Try it
 
-Open the `messages` endpoint of your Namespace, such as `https://messages-cindy.okteto.example.com`, and send a message from the page. The list shows the status of each message and its route trace.
+Open the `messages` endpoint of your Namespace, such as `https://messages-cindy.okteto.example.com`. Choose a type of message and an account, and select **Send**. The page tells you when the message is sent and updates the credits of the account.
 
 You can also use the REST APIs directly. Send a message:
 
 ```bash
 curl -X POST https://messages-cindy.okteto.example.com/v2/messages \
   -H "Content-Type: application/json" \
-  -d '{"account_id": "demo", "to": "+15550100", "body": "Hello"}'
+  -d '{"account_id": "business", "type": "photo"}'
 ```
 
-Then read the message, with the `id` of the response, and the balance of the account:
+Then read the message, with the `id` of the response, and the credits of the account:
 
 ```bash
 curl https://messages-cindy.okteto.example.com/v2/messages/<id>
-curl https://messages-cindy.okteto.example.com/v2/accounts/demo
+curl https://messages-cindy.okteto.example.com/v2/accounts/business
 ```
+
+`GET /v2/messages/types` lists the types of message and their cost.
 
 Run the end-to-end tests against your Namespace:
 

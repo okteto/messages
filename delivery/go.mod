@@ -1,4 +1,4 @@
-module github.com/okteto/messages/messages
+module github.com/okteto/messages/delivery
 
 go 1.27.4
 

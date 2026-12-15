@@ -1,4 +1,4 @@
-// Package store is the data access layer of the messages domain.
+// Package store is the data access layer of the delivery domain.
 package store
 
 import (

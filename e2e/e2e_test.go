@@ -122,7 +122,7 @@ func TestSendMessage(t *testing.T) {
 	if queued.ID == "" || queued.Status != "queued" {
 		t.Fatalf("unexpected message after sending it: %+v", queued)
 	}
-	if got, want := strings.Join(components(t, queued.Trace), ","), "messages-api,accounts-grpc"; got != want {
+	if got, want := strings.Join(components(t, queued.Trace), ","), "delivery-api,accounts-grpc"; got != want {
 		t.Fatalf("trace after sending is %q, want %q", got, want)
 	}
 
@@ -145,7 +145,7 @@ func TestSendMessage(t *testing.T) {
 	if sent.Status != "sent" {
 		t.Fatalf("message %s finished as %q (%s), want sent", sent.ID, sent.Status, sent.Error)
 	}
-	if got, want := strings.Join(components(t, sent.Trace), ","), "messages-api,accounts-grpc,messages-worker,accounts-grpc"; got != want {
+	if got, want := strings.Join(components(t, sent.Trace), ","), "delivery-api,accounts-grpc,delivery-worker,accounts-grpc"; got != want {
 		t.Fatalf("trace after delivery is %q, want %q", got, want)
 	}
 

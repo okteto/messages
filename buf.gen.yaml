@@ -1,4 +1,4 @@
-# The accounts domain owns the proto. The messages domain keeps its own copy of
+# The accounts domain owns the proto. The delivery domain keeps its own copy of
 # the generated client, so each subsystem builds from its own folder.
 version: v2
 plugins:
@@ -9,8 +9,8 @@ plugins:
     out: accounts/gen
     opt: paths=source_relative
   - local: protoc-gen-go
-    out: messages/gen
+    out: delivery/gen
     opt: paths=source_relative
   - local: protoc-gen-go-grpc
-    out: messages/gen
+    out: delivery/gen
     opt: paths=source_relative

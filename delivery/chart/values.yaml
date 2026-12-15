@@ -1,4 +1,4 @@
-# The image of the messages domain. The Okteto Manifest sets it to the image it builds.
+# The image of the delivery domain. The Okteto Manifest sets it to the image it builds.
 image: ""
 
 # How long the simulated delivery of a message takes.

@@ -1,7 +1,7 @@
-// The messages binary runs one component of the messages domain:
+// The delivery binary runs one component of the delivery domain:
 //
-//	messages api      REST API behind /v2/messages
-//	messages worker   delivers the messages that the API queued
+//	delivery api      REST API behind /v2/messages
+//	delivery worker   delivers the messages that the API queued
 package main
 
 import (
@@ -18,11 +18,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	accountsv1 "github.com/okteto/messages/messages/gen/accounts/v1"
-	"github.com/okteto/messages/messages/internal/api"
-	"github.com/okteto/messages/messages/internal/queue"
-	"github.com/okteto/messages/messages/internal/store"
-	"github.com/okteto/messages/messages/internal/worker"
+	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/api"
+	"github.com/okteto/messages/delivery/internal/queue"
+	"github.com/okteto/messages/delivery/internal/store"
+	"github.com/okteto/messages/delivery/internal/worker"
 )
 
 type deps struct {
@@ -34,7 +34,7 @@ type deps struct {
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: messages <api|worker>")
+		fmt.Fprintln(os.Stderr, "usage: delivery <api|worker>")
 		os.Exit(2)
 	}
 	component := os.Args[1]
@@ -53,7 +53,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	s, err := store.Open(ctx, env("DATABASE_URL", "postgres://messages:messages@messages-postgresql:5432/messages"))
+	s, err := store.Open(ctx, env("DATABASE_URL", "postgres://delivery:delivery@delivery-postgresql:5432/delivery"))
 	if err != nil {
 		fatal(err)
 	}
@@ -72,7 +72,7 @@ func main() {
 	err = run(ctx, deps{
 		store:     s,
 		accounts:  accountsv1.NewAccountsServiceClient(conn),
-		amqpURL:   env("AMQP_URL", "amqp://messages:messages@messages-rabbitmq:5672/messages"),
+		amqpURL:   env("AMQP_URL", "amqp://delivery:delivery@delivery-rabbitmq:5672/delivery"),
 		namespace: env("NAMESPACE", "local"),
 	})
 	if err != nil {
@@ -88,7 +88,7 @@ func runAPI(ctx context.Context, d deps) error {
 		Store:     d.store,
 		Publisher: publisher,
 		Accounts:  d.accounts,
-		ServedBy:  "messages-api@" + d.namespace,
+		ServedBy:  "delivery-api@" + d.namespace,
 	}
 	srv := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: a.Handler()}
 
@@ -99,7 +99,7 @@ func runAPI(ctx context.Context, d deps) error {
 		_ = srv.Shutdown(shutdown)
 	}()
 
-	slog.Info("messages-api listening", "addr", srv.Addr)
+	slog.Info("delivery-api listening", "addr", srv.Addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -115,11 +115,11 @@ func runWorker(ctx context.Context, d deps) error {
 	w := &worker.Worker{
 		Store:        d.store,
 		Accounts:     d.accounts,
-		ServedBy:     "messages-worker@" + d.namespace,
+		ServedBy:     "delivery-worker@" + d.namespace,
 		DeliveryTime: deliveryTime,
 	}
 
-	slog.Info("messages-worker started")
+	slog.Info("delivery-worker started")
 	return queue.Consume(ctx, d.amqpURL, w.Handle)
 }
 

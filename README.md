@@ -20,11 +20,11 @@ flowchart TB
         frontend["frontend (web page)"]
     end
 
-    subgraph messages["messages subsystem"]
-        mapi["messages-api (REST)"]
-        mworker["messages-worker"]
-        queue[("messages-rabbitmq")]
-        mdb[("messages-postgresql")]
+    subgraph messages["delivery subsystem"]
+        mapi["delivery-api (REST)"]
+        mworker["delivery-worker"]
+        queue[("delivery-rabbitmq")]
+        mdb[("delivery-postgresql")]
     end
 
     subgraph accounts["accounts subsystem"]
@@ -55,8 +55,8 @@ flowchart TB
 
 You send a message on behalf of an account. The account pays for each message that is delivered. The web page sends messages and shows how each one was delivered, and it uses the same REST APIs as any other client:
 
-1. `POST /v2/messages` reaches `messages-api`. It calls `accounts-grpc` to check that the account exists and has enough balance, stores the message as `queued` and publishes it to its own queue.
-2. `messages-worker` consumes the message, delivers it (a simulated send), calls `accounts-grpc` to charge the account and marks the message as `sent`.
+1. `POST /v2/messages` reaches `delivery-api`. It calls `accounts-grpc` to check that the account exists and has enough balance, stores the message as `queued` and publishes it to its own queue.
+2. `delivery-worker` consumes the message, delivers it (a simulated send), calls `accounts-grpc` to charge the account and marks the message as `sent`.
 3. `GET /v2/messages/{id}` returns the message, its status and its route trace.
 4. `GET /v2/accounts/{id}` returns the account and its current balance.
 
@@ -71,9 +71,9 @@ Every hop that handles a message appends `<component>@<namespace>` to its trace,
   "id": "8f3c",
   "status": "sent",
   "trace": [
-    "messages-api@staging",
+    "delivery-api@staging",
     "accounts-grpc@cindy",
-    "messages-worker@staging",
+    "delivery-worker@staging",
     "accounts-grpc@cindy"
   ]
 }
@@ -85,16 +85,16 @@ The trace shows which namespace served each step of a request, so you can see wh
 
 Each subsystem is a folder with its Go code, its Helm chart and its Okteto Manifest. A subsystem owns everything it needs: its API, its workers, its database and its queue.
 
-### messages subsystem
+### delivery subsystem
 
 Owns the messages, their status and the queue used to deliver them. No other subsystem reads its database or its queue.
 
 | Component | What it does |
 |---|---|
-| `messages-api` | REST API behind `/v2/messages`. Authorizes the request against `accounts-grpc`, stores the message and publishes it to the queue. |
-| `messages-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the message status. |
-| `messages-postgresql` | PostgreSQL with the `messages` database. The components create the schema with migrations at startup. |
-| `messages-rabbitmq` | RabbitMQ with the `messages` vhost and the `send` queue. |
+| `delivery-api` | REST API behind `/v2/messages`. Authorizes the request against `accounts-grpc`, stores the message and publishes it to the queue. |
+| `delivery-worker` | Consumes the queue. Delivers each message, charges the account through `accounts-grpc` and updates the message status. |
+| `delivery-postgresql` | PostgreSQL with the `delivery` database. The components create the schema with migrations at startup. |
+| `delivery-rabbitmq` | RabbitMQ with the `delivery` vhost and the `send` queue. |
 
 ### accounts subsystem
 
@@ -110,7 +110,7 @@ Owns the accounts and their balances. Other subsystems reach this data only thro
 
 | Component | What it does |
 |---|---|
-| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser, and shows the route trace of each message with one color for each namespace. |
+| `frontend` | Serves the web page of the application. The page calls the REST APIs of the other subsystems from the browser, and shows, for each message, the services that handled it and the namespace where each one ran. |
 
 ### Gateway
 
@@ -128,9 +128,17 @@ To deploy a single subsystem, use its own Okteto Manifest:
 
 ```bash
 okteto deploy -f accounts/okteto.yaml
-okteto deploy -f messages/okteto.yaml
+okteto deploy -f delivery/okteto.yaml
 okteto deploy -f frontend/okteto.yaml
 ```
+
+The Okteto Manifests don't set a `name`, so Okteto takes the name from the repository. Every subsystem you deploy in a Namespace is part of one Development Environment, `messages`. To remove it, with its volumes:
+
+```bash
+okteto destroy --volumes
+```
+
+`okteto destroy` removes the whole Development Environment, also when you pass the Okteto Manifest of a single subsystem.
 
 ## Try it
 
@@ -174,11 +182,11 @@ In Divert, a Shared Namespace runs the whole application. A developer deploys on
 | Pattern | Where Messages exercises it |
 |---|---|
 | Path routing on a shared host | `/v2/messages` and `/v2/accounts` share `messages-<namespace>`. With the header, the path of the diverted subsystem goes to the overlay and the other path stays in the Shared Namespace. |
-| gRPC between services | Divert only `accounts`. `messages-api` keeps running in the Shared Namespace and its gRPC calls must reach the overlay `accounts-grpc`. |
-| Fallback to the Shared Namespace | Divert only `messages`. Its gRPC calls resolve to the shared `accounts-grpc`, because the overlay has none. |
+| gRPC between services | Divert only `accounts`. `delivery-api` keeps running in the Shared Namespace and its gRPC calls must reach the overlay `accounts-grpc`. |
+| Fallback to the Shared Namespace | Divert only `delivery`. Its gRPC calls resolve to the shared `accounts-grpc`, because the overlay has none. |
 | Header propagation over HTTP and gRPC | Every component copies the `baggage` header from the request it receives to the requests it makes, including the components you never deploy in your overlay. |
-| Header propagation through a queue | `messages-api` copies `baggage` into the headers of the message it publishes. `messages-worker` reads it back and sends it on its gRPC call to `accounts-grpc`. |
-| Service-owned queue | The `messages` overlay deploys `messages-api` and `messages-worker` together with `messages-rabbitmq`, so every message published in the overlay is consumed in the overlay. |
+| Header propagation through a queue | `delivery-api` copies `baggage` into the headers of the message it publishes. `delivery-worker` reads it back and sends it on its gRPC call to `accounts-grpc`. |
+| Service-owned queue | The `delivery` overlay deploys `delivery-api` and `delivery-worker` together with `delivery-rabbitmq`, so every message published in the overlay is consumed in the overlay. |
 | Database per subsystem | An overlay deploys the PostgreSQL of the subsystem it changes, created empty by the migrations. The other subsystem keeps using its database in the Shared Namespace. |
 | Dedicated endpoint | Each overlay gets its own endpoint for the shared host, which adds the divert header for you. |
 
@@ -186,8 +194,8 @@ In Divert, a Shared Namespace runs the whole application. A developer deploys on
 
 | You are changing | The overlay deploys | Stays in the Shared Namespace |
 |---|---|---|
-| `messages` | `messages-api`, `messages-worker`, `messages-postgresql` and `messages-rabbitmq` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` |
-| `accounts` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` | `messages-api`, `messages-worker`, `messages-postgresql` and `messages-rabbitmq` |
+| `delivery` | `delivery-api`, `delivery-worker`, `delivery-postgresql` and `delivery-rabbitmq` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` |
+| `accounts` | `accounts-api`, `accounts-grpc` and `accounts-postgresql` | `delivery-api`, `delivery-worker`, `delivery-postgresql` and `delivery-rabbitmq` |
 
 The overlay runs the database and the broker of the subsystem under the same service names as in the Shared Namespace. A service name resolves to the overlay namespace first, so the components in the overlay connect to their own copies with the same configuration. The data starts empty: the migrations create the schema, and `accounts` creates its seed accounts.
 

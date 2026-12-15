@@ -3,8 +3,8 @@ deploy:
   commands:
     - name: Deploy the accounts subsystem
       command: okteto deploy -f accounts/okteto.yaml --wait
-    - name: Deploy the messages subsystem
-      command: okteto deploy -f messages/okteto.yaml --wait
+    - name: Deploy the delivery subsystem
+      command: okteto deploy -f delivery/okteto.yaml --wait
     - name: Deploy the frontend subsystem
       command: okteto deploy -f frontend/okteto.yaml --wait
 

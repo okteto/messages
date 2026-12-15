@@ -7,31 +7,31 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f6f7f9;
-      --card: #ffffff;
+      --bg: #ffffff;
       --text: #1b1f24;
       --muted: #667085;
       --border: #e3e6ea;
+      --field: #f6f7f9;
       --accent: #1a66ff;
       --accent-text: #ffffff;
       --danger: #c62828;
-      --chip-s: 70%;
-      --chip-bg-l: 92%;
-      --chip-fg-l: 28%;
+      --tint-s: 70%;
+      --tint-bg-l: 94%;
+      --tint-fg-l: 30%;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0f1216;
-        --card: #181c22;
         --text: #e8eaed;
         --muted: #98a2b3;
         --border: #2a3038;
+        --field: #181c22;
         --accent: #5b93ff;
         --accent-text: #0f1216;
         --danger: #ff8a80;
-        --chip-s: 40%;
-        --chip-bg-l: 22%;
-        --chip-fg-l: 86%;
+        --tint-s: 40%;
+        --tint-bg-l: 20%;
+        --tint-fg-l: 84%;
       }
     }
     * { box-sizing: border-box; }
@@ -39,64 +39,41 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
     main {
-      max-width: 1040px;
+      max-width: 680px;
       margin: 0 auto;
-      padding: 32px 20px 64px;
+      padding: 48px 20px 64px;
     }
-    header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin-bottom: 24px;
+    h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+    h2 { margin: 40px 0 4px; font-size: 17px; }
+    p { margin: 0; }
+    .muted { color: var(--muted); }
+    .small { font-size: 14px; }
+    .error { margin-top: 8px; font-size: 14px; color: var(--danger); }
+    .error:empty { display: none; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
-    h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
-    h2 { margin: 0 0 16px; font-size: 16px; }
-    .layout {
-      display: grid;
-      grid-template-columns: 320px 1fr;
-      gap: 20px;
-      align-items: start;
-    }
-    @media (max-width: 800px) {
-      .layout { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-    }
-    label {
-      display: block;
-      margin: 14px 0 6px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    label:first-of-type { margin-top: 0; }
-    input, select, textarea, button {
-      width: 100%;
-      font: inherit;
+
+    form { display: flex; gap: 8px; margin-top: 24px; }
+    input, button { font: inherit; border-radius: 8px; }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
       color: inherit;
-      border-radius: 8px;
-    }
-    input, select, textarea {
-      padding: 9px 11px;
-      background: var(--bg);
+      background: var(--field);
       border: 1px solid var(--border);
-    }
-    textarea { min-height: 84px; resize: vertical; }
-    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
     }
     button {
-      margin-top: 18px;
-      padding: 10px 14px;
+      padding: 10px 20px;
       border: 0;
       background: var(--accent);
       color: var(--accent-text);
@@ -104,94 +81,92 @@
       cursor: pointer;
     }
     button:disabled { opacity: 0.6; cursor: default; }
-    .balance { margin-top: 6px; font-size: 13px; color: var(--muted); }
-    .error { margin: 12px 0 0; font-size: 13px; color: var(--danger); }
-    .error:empty { display: none; }
-    .muted { color: var(--muted); }
-    .small { font-size: 13px; }
-
-    .messages { list-style: none; margin: 0; padding: 0; }
-    .message { padding: 16px 0; border-top: 1px solid var(--border); }
-    .message:first-child { padding-top: 0; border-top: 0; }
-    .message:last-child { padding-bottom: 0; }
-    .message-head {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+    input:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
-    .message-to { font-weight: 600; }
-    .message-time { margin-left: auto; }
-    .message-body { margin: 6px 0 10px; overflow-wrap: anywhere; }
-    .status {
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: hsl(var(--h) var(--chip-s) var(--chip-bg-l));
-      color: hsl(var(--h) 60% var(--chip-fg-l));
+    #credits { margin-top: 8px; }
+
+    .messages { list-style: none; margin: 16px 0 0; padding: 0; }
+    .message { padding: 14px 0; border-top: 1px solid var(--border); }
+    .message-head { display: flex; align-items: baseline; gap: 12px; }
+    .message-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .status { white-space: nowrap; font-size: 14px; }
+    .status::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: hsl(var(--h) 70% 45%);
     }
     .status-queued { --h: 40; }
     .status-sent { --h: 145; }
     .status-failed { --h: 5; }
 
-    .trace {
+    /* The route of a message: the services that handled it, grouped by namespace. */
+    .route {
       display: flex;
       align-items: center;
-      gap: 6px;
       flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 13px;
     }
-    .hop {
-      display: inline-flex;
-      flex-direction: column;
-      padding: 5px 10px;
-      border-radius: 8px;
-      line-height: 1.25;
-      background: hsl(var(--h) var(--chip-s) var(--chip-bg-l));
-      color: hsl(var(--h) 60% var(--chip-fg-l));
+    .group {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: hsl(var(--h) var(--tint-s) var(--tint-bg-l));
+      color: hsl(var(--h) 60% var(--tint-fg-l));
     }
-    .hop-component { font-size: 13px; font-weight: 600; }
-    .hop-namespace { font-size: 11px; opacity: 0.85; }
-    .arrow { color: var(--muted); }
+    .namespace { font-weight: 600; margin-right: 8px; }
+
+    details { margin-top: 32px; }
+    summary { cursor: pointer; width: fit-content; }
+    ol { margin: 8px 0 0; padding-left: 22px; }
+    footer { margin-top: 40px; }
   </style>
 </head>
 <body>
   <main>
-    <header>
-      <h1>Messages</h1>
-      <span class="muted small" id="served-by"></span>
-    </header>
+    <h1>Messages</h1>
+    <p class="muted">Send a message and see which services handled it.</p>
 
-    <div class="layout">
-      <section class="card" aria-labelledby="send-title">
-        <h2 id="send-title">Send a message</h2>
-        <form id="send-form">
-          <label for="account">Account</label>
-          <select id="account" required></select>
-          <div class="balance" id="balance" aria-live="polite"></div>
+    <form id="send-form">
+      <label for="body" class="sr-only">Message</label>
+      <input id="body" required value="Hello from Messages" placeholder="Write a message" autocomplete="off">
+      <button type="submit" id="send">Send</button>
+    </form>
+    <p class="muted small" id="credits" aria-live="polite"></p>
+    <p class="error" id="send-error" role="alert"></p>
 
-          <label for="to">To</label>
-          <input id="to" required value="+15550100" autocomplete="off">
+    <h2 id="messages-title">Sent messages</h2>
+    <p class="muted small">Under each message: the namespace, and the services that handled the message there, in order.</p>
+    <p class="error" id="list-error" role="alert"></p>
+    <p class="muted" id="empty" hidden style="margin-top: 16px">No messages yet.</p>
+    <ul class="messages" id="messages" aria-labelledby="messages-title"></ul>
 
-          <label for="body">Message</label>
-          <textarea id="body" required>Hello from Messages</textarea>
+    <details class="small">
+      <summary>What does each service do?</summary>
+      <ol>
+        <li><code>delivery-api</code> receives the message.</li>
+        <li><code>accounts-grpc</code> checks that the account has credits.</li>
+        <li><code>delivery-worker</code> takes the message from the queue and delivers it.</li>
+        <li><code>accounts-grpc</code> charges one credit for the message.</li>
+      </ol>
+    </details>
 
-          <button type="submit" id="send">Send</button>
-          <p class="error" id="send-error" role="alert"></p>
-        </form>
-      </section>
-
-      <section class="card" aria-labelledby="messages-title">
-        <h2 id="messages-title">Messages</h2>
-        <p class="error" id="list-error" role="alert"></p>
-        <p class="muted" id="empty" hidden>No messages yet. Send the first one.</p>
-        <ul class="messages" id="messages"></ul>
-      </section>
-    </div>
+    <footer class="muted small" id="served-by"></footer>
   </main>
 
   <script>
     const $ = (id) => document.getElementById(id);
+
+    // The page always sends as the account that the application creates with credits.
+    const ACCOUNT = "demo";
+    const RECIPIENT = "+15550100";
+    const STATUS = { queued: "Sending…", sent: "Sent", failed: "Failed" };
 
     // Calls a REST API of the application. Every API shares the host of this page.
     async function api(path, options) {
@@ -210,7 +185,7 @@
       return node;
     }
 
-    // Each namespace gets its own color, so you can see where every hop ran.
+    // Each namespace gets its own color, so a message that crossed namespaces stands out.
     const hues = [215, 150, 28, 280, 335, 185];
     function hueOf(namespace) {
       let hash = 0;
@@ -218,78 +193,67 @@
       return hues[hash % hues.length];
     }
 
-    function renderTrace(trace) {
-      const container = element("div", "trace");
-      trace.forEach((entry, index) => {
-        if (index > 0) {
-          const arrow = element("span", "arrow", "→");
-          arrow.setAttribute("aria-hidden", "true");
-          container.append(arrow);
-        }
+    // Groups the consecutive hops of a trace that ran in the same namespace.
+    function groupByNamespace(trace) {
+      const groups = [];
+      for (const entry of trace) {
         const at = entry.lastIndexOf("@");
-        const component = at < 0 ? entry : entry.slice(0, at);
+        const service = at < 0 ? entry : entry.slice(0, at);
         const namespace = at < 0 ? "" : entry.slice(at + 1);
-        const hop = element("span", "hop");
-        hop.style.setProperty("--h", hueOf(namespace));
-        hop.title = entry;
-        hop.append(element("span", "hop-component", component), element("span", "hop-namespace", namespace));
-        container.append(hop);
+        const last = groups[groups.length - 1];
+        if (last && last.namespace === namespace) {
+          last.services.push(service);
+        } else {
+          groups.push({ namespace, services: [service] });
+        }
+      }
+      return groups;
+    }
+
+    function renderRoute(trace) {
+      const route = element("div", "route");
+      groupByNamespace(trace).forEach((group, index) => {
+        if (index > 0) route.append(element("span", "muted", "→"));
+        const box = element("span", "group");
+        box.style.setProperty("--h", hueOf(group.namespace));
+        box.append(element("span", "namespace", group.namespace), group.services.join(" → "));
+        route.append(box);
       });
-      return container;
+      return route;
     }
 
     function renderMessage(message) {
       const item = element("li", "message");
-
       const head = element("div", "message-head");
       head.append(
-        element("span", `status status-${message.status}`, message.status),
-        element("span", "message-to", message.to),
-        element("span", "muted small", message.account_id),
-        element("span", "muted small message-time", new Date(message.created_at).toLocaleTimeString()),
+        element("span", "message-body", message.body),
+        element("span", `status status-${message.status}`, STATUS[message.status] || message.status),
+        element("span", "muted small", new Date(message.created_at).toLocaleTimeString()),
       );
-      item.append(head, element("p", "message-body", message.body));
+      item.append(head);
       if (message.error) item.append(element("p", "error", message.error));
-      item.append(renderTrace(message.trace || []));
+      if (message.trace && message.trace.length) item.append(renderRoute(message.trace));
       return item;
     }
 
-    let accounts = [];
-
-    function renderBalance() {
-      const account = accounts.find((a) => a.id === $("account").value);
-      $("balance").textContent = account ? `Balance: ${account.balance}` : "";
-    }
-
-    async function refreshAccounts() {
-      accounts = await api("/v2/accounts");
-      const select = $("account");
-      const selected = select.value || "demo";
-      select.replaceChildren(...accounts.map((account) => {
-        const option = element("option", "", `${account.name} (${account.id})`);
-        option.value = account.id;
-        return option;
-      }));
-      if (accounts.some((a) => a.id === selected)) select.value = selected;
-      renderBalance();
-    }
-
-    async function refreshMessages() {
-      const messages = await api("/v2/messages");
-      $("messages").replaceChildren(...messages.map(renderMessage));
-      $("empty").hidden = messages.length > 0;
-    }
+    let shown = "";
 
     async function refresh() {
       try {
-        await Promise.all([refreshAccounts(), refreshMessages()]);
+        const [account, messages] = await Promise.all([api(`/v2/accounts/${ACCOUNT}`), api("/v2/messages")]);
+        $("credits").textContent = `${account.balance} credits left. Each message costs one.`;
+        // Only draw the list again when it changes, so the page stays still between updates.
+        const snapshot = JSON.stringify(messages);
+        if (snapshot !== shown) {
+          shown = snapshot;
+          $("messages").replaceChildren(...messages.map(renderMessage));
+          $("empty").hidden = messages.length > 0;
+        }
         $("list-error").textContent = "";
       } catch (error) {
         $("list-error").textContent = `Could not load the data: ${error.message}`;
       }
     }
-
-    $("account").addEventListener("change", renderBalance);
 
     $("send-form").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -299,7 +263,7 @@
         await api("/v2/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ account_id: $("account").value, to: $("to").value, body: $("body").value }),
+          body: JSON.stringify({ account_id: ACCOUNT, to: RECIPIENT, body: $("body").value }),
         });
       } catch (error) {
         $("send-error").textContent = `Could not send the message: ${error.message}`;
@@ -311,7 +275,10 @@
 
     fetch("/config.json")
       .then((response) => response.json())
-      .then((config) => { $("served-by").textContent = `Served by ${config.served_by}`; })
+      .then((config) => {
+        const [service, namespace] = config.served_by.split("@");
+        $("served-by").textContent = `This page was served by ${service} in the namespace ${namespace}.`;
+      })
       .catch(() => {});
 
     refresh();

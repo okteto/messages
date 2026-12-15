@@ -1,4 +1,4 @@
-// Package queue publishes to and consumes from the queue of the messages
+// Package queue publishes to and consumes from the queue of the delivery
 // domain. The queue lives in the vhost of the domain, and only the components
 // of the domain use it.
 package queue
@@ -14,7 +14,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-// Name is the queue where messages-api publishes the messages to deliver.
+// Name is the queue where delivery-api publishes the messages to deliver.
 const Name = "send"
 
 // Delivery is the payload of the queue. The message itself lives in the database.

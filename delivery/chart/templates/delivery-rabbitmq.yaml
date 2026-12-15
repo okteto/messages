@@ -1,23 +1,23 @@
-# The broker of the messages domain. Its vhost and its queues belong to the
+# The broker of the delivery domain. Its vhost and its queues belong to the
 # domain: no other subsystem publishes to them or consumes from them.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: messages-rabbitmq
+  name: delivery-rabbitmq
   labels:
-    app.kubernetes.io/name: messages-rabbitmq
-    app.kubernetes.io/part-of: messages
+    app.kubernetes.io/name: delivery-rabbitmq
+    app.kubernetes.io/part-of: delivery
 spec:
-  serviceName: messages-rabbitmq
+  serviceName: delivery-rabbitmq
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: messages-rabbitmq
+      app.kubernetes.io/name: delivery-rabbitmq
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: messages-rabbitmq
-        app.kubernetes.io/part-of: messages
+        app.kubernetes.io/name: delivery-rabbitmq
+        app.kubernetes.io/part-of: delivery
     spec:
       containers:
         - name: rabbitmq
@@ -27,11 +27,11 @@ spec:
               containerPort: 5672
           env:
             - name: RABBITMQ_DEFAULT_USER
-              value: messages
+              value: delivery
             - name: RABBITMQ_DEFAULT_PASS
-              value: messages
+              value: delivery
             - name: RABBITMQ_DEFAULT_VHOST
-              value: messages
+              value: delivery
           # A TCP probe on purpose: a probe that runs the RabbitMQ CLI before the
           # broker starts creates the Erlang cookie as root, and the broker crashes.
           readinessProbe:
@@ -53,13 +53,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: messages-rabbitmq
+  name: delivery-rabbitmq
   labels:
-    app.kubernetes.io/name: messages-rabbitmq
-    app.kubernetes.io/part-of: messages
+    app.kubernetes.io/name: delivery-rabbitmq
+    app.kubernetes.io/part-of: delivery
 spec:
   selector:
-    app.kubernetes.io/name: messages-rabbitmq
+    app.kubernetes.io/name: delivery-rabbitmq
   ports:
     - name: amqp
       port: 5672

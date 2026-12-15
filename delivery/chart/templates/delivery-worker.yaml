@@ -1,26 +1,26 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: messages-worker
+  name: delivery-worker
   labels:
-    app.kubernetes.io/name: messages-worker
-    app.kubernetes.io/part-of: messages
+    app.kubernetes.io/name: delivery-worker
+    app.kubernetes.io/part-of: delivery
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: messages-worker
+      app.kubernetes.io/name: delivery-worker
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: messages-worker
-        app.kubernetes.io/part-of: messages
+        app.kubernetes.io/name: delivery-worker
+        app.kubernetes.io/part-of: delivery
     spec:
       containers:
-        - name: messages-worker
+        - name: delivery-worker
           image: {{ required "image is required" .Values.image | quote }}
           args: ["worker"]
           env:
-            {{- include "messages.env" . | nindent 12 }}
+            {{- include "delivery.env" . | nindent 12 }}
             - name: DELIVERY_TIME
               value: {{ .Values.deliveryTime | quote }}

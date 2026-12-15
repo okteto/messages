@@ -1,4 +1,4 @@
-// Package api is the REST API of the messages domain.
+// Package api is the REST API of the delivery domain.
 package api
 
 import (
@@ -10,16 +10,16 @@ import (
 	"strings"
 	"time"
 
-	accountsv1 "github.com/okteto/messages/messages/gen/accounts/v1"
-	"github.com/okteto/messages/messages/internal/queue"
-	"github.com/okteto/messages/messages/internal/store"
+	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/queue"
+	"github.com/okteto/messages/delivery/internal/store"
 )
 
 type API struct {
 	Store     *store.Store
 	Publisher *queue.Publisher
 	Accounts  accountsv1.AccountsServiceClient
-	// ServedBy identifies this component, such as messages-api@staging.
+	// ServedBy identifies this component, such as delivery-api@staging.
 	ServedBy string
 }
 

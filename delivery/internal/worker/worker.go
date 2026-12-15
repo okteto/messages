@@ -1,4 +1,4 @@
-// Package worker delivers the messages that messages-api queued.
+// Package worker delivers the messages that delivery-api queued.
 package worker
 
 import (
@@ -8,15 +8,15 @@ import (
 	"log/slog"
 	"time"
 
-	accountsv1 "github.com/okteto/messages/messages/gen/accounts/v1"
-	"github.com/okteto/messages/messages/internal/queue"
-	"github.com/okteto/messages/messages/internal/store"
+	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/queue"
+	"github.com/okteto/messages/delivery/internal/store"
 )
 
 type Worker struct {
 	Store    *store.Store
 	Accounts accountsv1.AccountsServiceClient
-	// ServedBy identifies this component, such as messages-worker@staging.
+	// ServedBy identifies this component, such as delivery-worker@staging.
 	ServedBy string
 	// DeliveryTime is how long the simulated delivery of a message takes.
 	DeliveryTime time.Duration

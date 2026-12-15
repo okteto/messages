@@ -1,21 +1,21 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: messages-postgresql
+  name: delivery-postgresql
   labels:
-    app.kubernetes.io/name: messages-postgresql
-    app.kubernetes.io/part-of: messages
+    app.kubernetes.io/name: delivery-postgresql
+    app.kubernetes.io/part-of: delivery
 spec:
-  serviceName: messages-postgresql
+  serviceName: delivery-postgresql
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: messages-postgresql
+      app.kubernetes.io/name: delivery-postgresql
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: messages-postgresql
-        app.kubernetes.io/part-of: messages
+        app.kubernetes.io/name: delivery-postgresql
+        app.kubernetes.io/part-of: delivery
     spec:
       containers:
         - name: postgresql
@@ -25,16 +25,16 @@ spec:
               containerPort: 5432
           env:
             - name: POSTGRES_USER
-              value: messages
+              value: delivery
             - name: POSTGRES_PASSWORD
-              value: messages
+              value: delivery
             - name: POSTGRES_DB
-              value: messages
+              value: delivery
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "messages", "-d", "messages"]
+              command: ["pg_isready", "-U", "delivery", "-d", "delivery"]
             periodSeconds: 5
           volumeMounts:
             - name: data
@@ -51,13 +51,13 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: messages-postgresql
+  name: delivery-postgresql
   labels:
-    app.kubernetes.io/name: messages-postgresql
-    app.kubernetes.io/part-of: messages
+    app.kubernetes.io/name: delivery-postgresql
+    app.kubernetes.io/part-of: delivery
 spec:
   selector:
-    app.kubernetes.io/name: messages-postgresql
+    app.kubernetes.io/name: delivery-postgresql
   ports:
     - name: postgresql
       port: 5432

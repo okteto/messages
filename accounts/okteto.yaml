@@ -1,0 +1,9 @@
+# Deploys the accounts subsystem: accounts-api, accounts-grpc and their PostgreSQL.
+build:
+  accounts:
+    context: .
+
+deploy:
+  commands:
+    - name: Deploy the accounts subsystem
+      command: helm upgrade --install accounts chart --set image=${OKTETO_BUILD_ACCOUNTS_IMAGE}

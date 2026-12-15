@@ -1,0 +1,19 @@
+# Deploys the whole application by deploying the Okteto Manifest of each subsystem.
+deploy:
+  commands:
+    - name: Deploy the accounts subsystem
+      command: okteto deploy -f accounts/okteto.yaml --wait
+    - name: Deploy the delivery subsystem
+      command: okteto deploy -f delivery/okteto.yaml --wait
+    - name: Deploy the frontend subsystem
+      command: okteto deploy -f frontend/okteto.yaml --wait
+
+test:
+  e2e:
+    image: golang:1.27-alpine
+    context: e2e
+    caches:
+      - /go/pkg/mod
+      - /root/.cache/go-build
+    commands:
+      - APP_URL=https://messages-${OKTETO_NAMESPACE}.${OKTETO_DOMAIN} go test -v -count=1 ./...

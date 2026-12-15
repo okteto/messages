@@ -2,48 +2,18 @@
 
 Messages is a sample application for [Okteto Divert](https://www.okteto.com/docs/development/divert/). It is small on purpose: two Go subsystems that talk over gRPC, each with its own database, one queue, and a web page to use them. Each piece is there to exercise one pattern you meet when you adopt Divert in an application with gRPC, message queues and several databases.
 
-> **Status:** the application is implemented and runs as a full replica. Divert and header propagation are not configured yet: the [Divert patterns](#divert-patterns) section describes the design.
-
 ## Architecture
 
 ![The architecture of Messages: one Okteto Namespace with the frontend, delivery and accounts subsystems. Three paths of one host lead to frontend, delivery-api and accounts-api. A message goes from delivery-api to RabbitMQ and to delivery-worker, and both call accounts-grpc.](docs/architecture.png)
 
 The application has three subsystems. Each one owns its services, its database and its queue, and they share one host, `messages-<namespace>`, where each path leads to one subsystem.
 
-## What happens when you send a message
+Each service logs one line for each step of a message, with its name, its namespace and the id of the message:
 
-On the web page you choose a type of message and the account that pays for it. Each type has a cost in credits:
-
-| Type | Cost |
-|---|---|
-| Text | 1 credit |
-| Photo | 5 credits |
-| Video | 20 credits |
-
-The application starts with two accounts: `personal`, with 100 credits, and `business`, with 1000 credits.
-
-When you select **Send**, the page calls `POST /v2/messages`. The numbers match the ones in the diagram:
-
-1. **`delivery-api` receives the request.** The path `/v2/messages` of the shared host leads to it.
-2. **`accounts-grpc` authorizes the message.** `delivery-api` asks it, over gRPC, if the account exists and has enough credits for this type of message. If it doesn't, the request fails and nothing else happens.
-3. **The message goes to the queue.** `delivery-api` stores the message as `queued` in its PostgreSQL, publishes it to RabbitMQ and answers the page. `delivery-worker` takes the message from the queue and delivers it. The delivery is simulated: the worker waits for half a second.
-4. **`accounts-grpc` charges the account.** `delivery-worker` asks it, over gRPC, to deduct the cost of the message from the credits of the account. Then it stores the message as `sent`.
-
-The page waits until the message is `sent`, and then shows the new credits of each account.
-
-### Follow a message in the logs
-
-Every service writes one line to its logs for each step, with its name, its namespace and the id of the message. To see which service handled a message, and in which namespace, read the logs of each service:
-
-```console
-$ kubectl logs deploy/delivery-api
-INFO message queued service=delivery-api namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
-
-$ kubectl logs deploy/accounts-grpc
+```
 INFO authorized service=accounts-grpc namespace=cindy message=faa6e5870599f56a account=business amount=5 balance=1000
+INFO message queued service=delivery-api namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
 INFO charged service=accounts-grpc namespace=cindy message=faa6e5870599f56a account=business amount=5 balance=995
-
-$ kubectl logs deploy/delivery-worker
 INFO message sent service=delivery-worker namespace=cindy message=faa6e5870599f56a account=business type=photo cost=5
 ```
 

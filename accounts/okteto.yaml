@@ -9,3 +9,9 @@ deploy:
   commands:
     - name: Deploy the accounts subsystem
       command: helm upgrade --install accounts chart --set image=${OKTETO_BUILD_ACCOUNTS_IMAGE}
+  # To deploy this subsystem with Divert, set SHARED_NAMESPACE to the Shared
+  # Namespace: okteto deploy -f accounts/okteto.yaml --var SHARED_NAMESPACE=staging
+  # Without it, the Shared Namespace is the namespace you deploy to, and Okteto
+  # skips Divert.
+  divert:
+    namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}

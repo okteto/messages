@@ -1,4 +1,5 @@
 # Deploys the whole application by deploying the Okteto Manifest of each subsystem.
+# Use it for the Shared Namespace, or for a full replica of the application.
 deploy:
   commands:
     - name: Deploy the accounts subsystem

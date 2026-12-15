@@ -11,6 +11,7 @@ import (
 	"time"
 
 	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/baggage"
 	"github.com/okteto/messages/delivery/internal/catalog"
 	"github.com/okteto/messages/delivery/internal/queue"
 	"github.com/okteto/messages/delivery/internal/store"
@@ -39,7 +40,9 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, catalog.Types)
 	})
 	mux.HandleFunc("GET /v2/messages/{id}", a.get)
-	return mux
+	// The context of every request carries its baggage header, so the gRPC
+	// calls and the messages that the request triggers propagate it.
+	return baggage.Middleware(mux)
 }
 
 func (a *API) send(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +69,9 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log := slog.With("message", id, "account", req.AccountID, "type", messageType.ID, "cost", messageType.Cost)
+	if value := baggage.FromContext(r.Context()); value != "" {
+		log = log.With("baggage", value)
+	}
 
 	callCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()

@@ -20,6 +20,7 @@ import (
 
 	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
 	"github.com/okteto/messages/delivery/internal/api"
+	"github.com/okteto/messages/delivery/internal/baggage"
 	"github.com/okteto/messages/delivery/internal/queue"
 	"github.com/okteto/messages/delivery/internal/store"
 	"github.com/okteto/messages/delivery/internal/worker"
@@ -67,7 +68,11 @@ func main() {
 	}
 
 	// The accounts domain is reached only through its gRPC API, by service name.
-	conn, err := grpc.NewClient(env("ACCOUNTS_GRPC_ADDR", "accounts-grpc:9090"), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	// Every call propagates the baggage header of the request or the message
+	// that triggered it.
+	conn, err := grpc.NewClient(env("ACCOUNTS_GRPC_ADDR", "accounts-grpc:9090"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(baggage.UnaryClientInterceptor()))
 	if err != nil {
 		fatal(err)
 	}

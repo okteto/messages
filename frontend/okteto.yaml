@@ -7,3 +7,8 @@ deploy:
   commands:
     - name: Deploy the frontend subsystem
       command: helm upgrade --install frontend chart --set image=${OKTETO_BUILD_FRONTEND_IMAGE}
+  # Divert sends the requests of this subsystem to the Shared Namespace when
+  # they don't carry your divert header. Okteto skips it when the Shared
+  # Namespace is the namespace you deploy to.
+  divert:
+    namespace: ${SHARED_NAMESPACE:-staging}

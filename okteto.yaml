@@ -1,12 +1,15 @@
 # Deploys the whole application by deploying the Okteto Manifest of each subsystem.
+# Use it for the Shared Namespace, or for a full replica of the application.
+# It sets the Shared Namespace of each subsystem to the namespace it deploys
+# to, so none of them uses Divert.
 deploy:
   commands:
     - name: Deploy the accounts subsystem
-      command: okteto deploy -f accounts/okteto.yaml --wait
+      command: okteto deploy -f accounts/okteto.yaml --wait --var SHARED_NAMESPACE=${OKTETO_NAMESPACE}
     - name: Deploy the delivery subsystem
-      command: okteto deploy -f delivery/okteto.yaml --wait
+      command: okteto deploy -f delivery/okteto.yaml --wait --var SHARED_NAMESPACE=${OKTETO_NAMESPACE}
     - name: Deploy the frontend subsystem
-      command: okteto deploy -f frontend/okteto.yaml --wait
+      command: okteto deploy -f frontend/okteto.yaml --wait --var SHARED_NAMESPACE=${OKTETO_NAMESPACE}
 
 test:
   e2e:

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/baggage"
 	"github.com/okteto/messages/delivery/internal/queue"
 	"github.com/okteto/messages/delivery/internal/store"
 )
@@ -21,7 +22,8 @@ type Worker struct {
 }
 
 // Handle delivers a message, charges its account and stores the result. An
-// error sends the delivery back to the queue.
+// error sends the delivery back to the queue. The gRPC call propagates the
+// baggage header that ctx carries, which came in the headers of the message.
 func (w *Worker) Handle(ctx context.Context, d queue.Delivery) error {
 	message, err := w.Store.Get(ctx, d.MessageID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -59,6 +61,9 @@ func (w *Worker) Handle(ctx context.Context, d queue.Delivery) error {
 	}
 
 	log := slog.With("message", message.ID, "account", message.AccountID, "type", message.Type, "cost", message.Cost)
+	if value := baggage.FromContext(ctx); value != "" {
+		log = log.With("baggage", value)
+	}
 	if status == store.StatusFailed {
 		log.Info("message failed", "reason", reason)
 		return nil

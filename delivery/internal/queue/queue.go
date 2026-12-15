@@ -12,6 +12,8 @@ import (
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+
+	"github.com/okteto/messages/delivery/internal/baggage"
 )
 
 // Name is the queue where delivery-api publishes the messages to deliver.
@@ -52,6 +54,8 @@ func NewPublisher(url string) *Publisher {
 	return &Publisher{url: url}
 }
 
+// Publish publishes a delivery. It copies the baggage header of ctx into the
+// headers of the message, so the consumer can keep propagating it.
 func (p *Publisher) Publish(ctx context.Context, d Delivery) error {
 	body, err := json.Marshal(d)
 	if err != nil {
@@ -84,9 +88,14 @@ func (p *Publisher) publish(ctx context.Context, body []byte) error {
 		p.conn, p.ch = conn, ch
 	}
 
+	headers := amqp.Table{}
+	if value := baggage.FromContext(ctx); value != "" {
+		headers[baggage.Header] = value
+	}
 	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, "", Name, true, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
+		Headers:      headers,
 		Body:         body,
 	})
 	if err != nil {
@@ -117,7 +126,8 @@ func (p *Publisher) Close() {
 
 // Consume calls handle for every delivery of the queue until ctx is done,
 // reconnecting to the broker when it has to. A delivery is acknowledged when
-// handle returns nil, and goes back to the queue otherwise.
+// handle returns nil, and goes back to the queue otherwise. The context that
+// handle receives carries the baggage header of the message.
 func Consume(ctx context.Context, url string, handle func(context.Context, Delivery) error) error {
 	for {
 		err := consume(ctx, url, handle)
@@ -157,7 +167,8 @@ func consume(ctx context.Context, url string, handle func(context.Context, Deliv
 			continue
 		}
 
-		if err := handle(ctx, delivery); err != nil {
+		value, _ := d.Headers[baggage.Header].(string)
+		if err := handle(baggage.NewContext(ctx, value), delivery); err != nil {
 			slog.Error("delivery failed, back to the queue", "message", delivery.MessageID, "error", err)
 			time.Sleep(time.Second)
 			_ = d.Nack(false, true)

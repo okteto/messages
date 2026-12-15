@@ -7,7 +7,7 @@ option go_package = "github.com/okteto/messages/accounts/gen/accounts/v1;account
 // AccountsService is the internal API of the accounts domain. Other domains
 // reach accounts and balances only through it.
 service AccountsService {
-  // Authorize checks that an account exists and can pay for one more message.
+  // Authorize checks that an account exists and can pay the cost of a message.
   rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse);
   // Charge deducts the cost of a delivered message from the account balance.
   // It is idempotent: charging the same message twice deducts its cost once.
@@ -16,19 +16,23 @@ service AccountsService {
 
 message AuthorizeRequest {
   string account_id = 1;
+  // The cost of the message that the account wants to send.
+  int64 amount = 2;
+  // The message to authorize. The service only uses it in its logs.
+  string message_id = 3;
 }
 
 message AuthorizeResponse {
   bool authorized = 1;
   // Why the account isn't authorized. Empty when authorized is true.
   string reason = 2;
-  // The component and namespace that served the call, such as accounts-grpc@staging.
-  string served_by = 3;
 }
 
 message ChargeRequest {
   string account_id = 1;
   string message_id = 2;
+  // The cost of the message.
+  int64 amount = 3;
 }
 
 message ChargeResponse {
@@ -37,6 +41,4 @@ message ChargeResponse {
   string reason = 2;
   // The balance of the account after the call.
   int64 balance = 3;
-  // The component and namespace that served the call, such as accounts-grpc@staging.
-  string served_by = 4;
 }

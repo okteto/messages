@@ -11,9 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MessageCost is what an account pays for each delivered message.
-const MessageCost = 1
-
 var (
 	ErrNotFound            = errors.New("account not found")
 	ErrInsufficientBalance = errors.New("insufficient balance")
@@ -68,8 +65,8 @@ CREATE TABLE IF NOT EXISTS charges (
 );
 
 INSERT INTO accounts (id, name, balance) VALUES
-	('demo', 'Demo account', 1000),
-	('empty', 'Account without balance', 0)
+	('personal', 'Personal', 100),
+	('business', 'Business', 1000)
 ON CONFLICT (id) DO NOTHING;
 `
 
@@ -110,7 +107,7 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 
 // Charge deducts the cost of a message from the balance of an account and
 // returns the new balance. Charging the same message again changes nothing.
-func (s *Store) Charge(ctx context.Context, accountID, messageID string) (int64, error) {
+func (s *Store) Charge(ctx context.Context, accountID, messageID string, amount int64) (int64, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -128,7 +125,7 @@ func (s *Store) Charge(ctx context.Context, accountID, messageID string) (int64,
 
 	tag, err := tx.Exec(ctx,
 		"INSERT INTO charges (message_id, account_id, amount) VALUES ($1, $2, $3) ON CONFLICT (message_id) DO NOTHING",
-		messageID, accountID, MessageCost)
+		messageID, accountID, amount)
 	if err != nil {
 		return 0, err
 	}
@@ -137,10 +134,10 @@ func (s *Store) Charge(ctx context.Context, accountID, messageID string) (int64,
 		return balance, nil
 	}
 
-	if balance < MessageCost {
+	if balance < amount {
 		return balance, ErrInsufficientBalance
 	}
-	balance -= MessageCost
+	balance -= amount
 	if _, err := tx.Exec(ctx, "UPDATE accounts SET balance = $2 WHERE id = $1", accountID, balance); err != nil {
 		return 0, err
 	}

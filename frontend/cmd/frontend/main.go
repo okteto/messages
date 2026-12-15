@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -25,17 +24,12 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	servedBy := "frontend@" + env("NAMESPACE", "local")
+	// Every log line says which service wrote it, and in which namespace.
+	slog.SetDefault(slog.Default().With("service", "frontend", "namespace", env("NAMESPACE", "local")))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	})
-	// Tells the page which frontend is serving it.
-	mux.HandleFunc("GET /config.json", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]string{"served_by": servedBy})
 	})
 	mux.Handle("GET /", http.FileServerFS(web))
 

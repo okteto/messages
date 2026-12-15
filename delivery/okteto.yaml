@@ -1,5 +1,7 @@
 # Deploys the delivery subsystem: delivery-api, delivery-worker, their PostgreSQL
 # and their RabbitMQ.
+name: delivery
+
 build:
   delivery:
     context: .

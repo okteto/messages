@@ -18,44 +18,47 @@ type GRPC struct {
 	accountsv1.UnimplementedAccountsServiceServer
 
 	Store *store.Store
-	// ServedBy identifies this component, such as accounts-grpc@staging.
-	ServedBy string
 }
 
 func (g *GRPC) Authorize(ctx context.Context, req *accountsv1.AuthorizeRequest) (*accountsv1.AuthorizeResponse, error) {
-	if req.GetAccountId() == "" {
-		return nil, status.Error(codes.InvalidArgument, "account_id is required")
+	if req.GetAccountId() == "" || req.GetAmount() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "account_id and a positive amount are required")
 	}
+	log := slog.With("message", req.GetMessageId(), "account", req.GetAccountId(), "amount", req.GetAmount())
 
 	account, err := g.Store.Get(ctx, req.GetAccountId())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return &accountsv1.AuthorizeResponse{Reason: err.Error(), ServedBy: g.ServedBy}, nil
+		log.Info("not authorized", "reason", err.Error())
+		return &accountsv1.AuthorizeResponse{Reason: err.Error()}, nil
 	case err != nil:
-		slog.Error("authorize failed", "account", req.GetAccountId(), "error", err)
+		log.Error("authorize failed", "error", err)
 		return nil, status.Error(codes.Internal, "could not read the account")
-	case account.Balance < store.MessageCost:
-		return &accountsv1.AuthorizeResponse{Reason: store.ErrInsufficientBalance.Error(), ServedBy: g.ServedBy}, nil
+	case account.Balance < req.GetAmount():
+		log.Info("not authorized", "reason", store.ErrInsufficientBalance.Error(), "balance", account.Balance)
+		return &accountsv1.AuthorizeResponse{Reason: store.ErrInsufficientBalance.Error()}, nil
 	}
 
-	slog.Info("authorized", "account", account.ID, "balance", account.Balance)
-	return &accountsv1.AuthorizeResponse{Authorized: true, ServedBy: g.ServedBy}, nil
+	log.Info("authorized", "balance", account.Balance)
+	return &accountsv1.AuthorizeResponse{Authorized: true}, nil
 }
 
 func (g *GRPC) Charge(ctx context.Context, req *accountsv1.ChargeRequest) (*accountsv1.ChargeResponse, error) {
-	if req.GetAccountId() == "" || req.GetMessageId() == "" {
-		return nil, status.Error(codes.InvalidArgument, "account_id and message_id are required")
+	if req.GetAccountId() == "" || req.GetMessageId() == "" || req.GetAmount() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "account_id, message_id and a positive amount are required")
 	}
+	log := slog.With("message", req.GetMessageId(), "account", req.GetAccountId(), "amount", req.GetAmount())
 
-	balance, err := g.Store.Charge(ctx, req.GetAccountId(), req.GetMessageId())
+	balance, err := g.Store.Charge(ctx, req.GetAccountId(), req.GetMessageId(), req.GetAmount())
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrInsufficientBalance):
-		return &accountsv1.ChargeResponse{Reason: err.Error(), Balance: balance, ServedBy: g.ServedBy}, nil
+		log.Info("not charged", "reason", err.Error(), "balance", balance)
+		return &accountsv1.ChargeResponse{Reason: err.Error(), Balance: balance}, nil
 	case err != nil:
-		slog.Error("charge failed", "account", req.GetAccountId(), "message", req.GetMessageId(), "error", err)
+		log.Error("charge failed", "error", err)
 		return nil, status.Error(codes.Internal, "could not charge the account")
 	}
 
-	slog.Info("charged", "account", req.GetAccountId(), "message", req.GetMessageId(), "balance", balance)
-	return &accountsv1.ChargeResponse{Charged: true, Balance: balance, ServedBy: g.ServedBy}, nil
+	log.Info("charged", "balance", balance)
+	return &accountsv1.ChargeResponse{Charged: true, Balance: balance}, nil
 }

@@ -30,7 +30,7 @@ const (
 // AccountsService is the internal API of the accounts domain. Other domains
 // reach accounts and balances only through it.
 type AccountsServiceClient interface {
-	// Authorize checks that an account exists and can pay for one more message.
+	// Authorize checks that an account exists and can pay the cost of a message.
 	Authorize(ctx context.Context, in *AuthorizeRequest, opts ...grpc.CallOption) (*AuthorizeResponse, error)
 	// Charge deducts the cost of a delivered message from the account balance.
 	// It is idempotent: charging the same message twice deducts its cost once.
@@ -72,7 +72,7 @@ func (c *accountsServiceClient) Charge(ctx context.Context, in *ChargeRequest, o
 // AccountsService is the internal API of the accounts domain. Other domains
 // reach accounts and balances only through it.
 type AccountsServiceServer interface {
-	// Authorize checks that an account exists and can pay for one more message.
+	// Authorize checks that an account exists and can pay the cost of a message.
 	Authorize(context.Context, *AuthorizeRequest) (*AuthorizeResponse, error)
 	// Charge deducts the cost of a delivered message from the account balance.
 	// It is idempotent: charging the same message twice deducts its cost once.

@@ -22,8 +22,12 @@ const (
 )
 
 type AuthorizeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// The cost of the message that the account wants to send.
+	Amount int64 `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	// The message to authorize. The service only uses it in its logs.
+	MessageId     string `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -65,13 +69,25 @@ func (x *AuthorizeRequest) GetAccountId() string {
 	return ""
 }
 
+func (x *AuthorizeRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *AuthorizeRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
 type AuthorizeResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Authorized bool                   `protobuf:"varint,1,opt,name=authorized,proto3" json:"authorized,omitempty"`
 	// Why the account isn't authorized. Empty when authorized is true.
-	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	// The component and namespace that served the call, such as accounts-grpc@staging.
-	ServedBy      string `protobuf:"bytes,3,opt,name=served_by,json=servedBy,proto3" json:"served_by,omitempty"`
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -120,17 +136,12 @@ func (x *AuthorizeResponse) GetReason() string {
 	return ""
 }
 
-func (x *AuthorizeResponse) GetServedBy() string {
-	if x != nil {
-		return x.ServedBy
-	}
-	return ""
-}
-
 type ChargeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	MessageId     string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	MessageId string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// The cost of the message.
+	Amount        int64 `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -179,15 +190,20 @@ func (x *ChargeRequest) GetMessageId() string {
 	return ""
 }
 
+func (x *ChargeRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
 type ChargeResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Charged bool                   `protobuf:"varint,1,opt,name=charged,proto3" json:"charged,omitempty"`
 	// Why the account wasn't charged. Empty when charged is true.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The balance of the account after the call.
-	Balance int64 `protobuf:"varint,3,opt,name=balance,proto3" json:"balance,omitempty"`
-	// The component and namespace that served the call, such as accounts-grpc@staging.
-	ServedBy      string `protobuf:"bytes,4,opt,name=served_by,json=servedBy,proto3" json:"served_by,omitempty"`
+	Balance       int64 `protobuf:"varint,3,opt,name=balance,proto3" json:"balance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -243,37 +259,32 @@ func (x *ChargeResponse) GetBalance() int64 {
 	return 0
 }
 
-func (x *ChargeResponse) GetServedBy() string {
-	if x != nil {
-		return x.ServedBy
-	}
-	return ""
-}
-
 var File_accounts_v1_accounts_proto protoreflect.FileDescriptor
 
 const file_accounts_v1_accounts_proto_rawDesc = "" +
 	"\n" +
-	"\x1aaccounts/v1/accounts.proto\x12\vaccounts.v1\"1\n" +
+	"\x1aaccounts/v1/accounts.proto\x12\vaccounts.v1\"h\n" +
 	"\x10AuthorizeRequest\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tR\taccountId\"h\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x16\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\"K\n" +
 	"\x11AuthorizeResponse\x12\x1e\n" +
 	"\n" +
 	"authorized\x18\x01 \x01(\bR\n" +
 	"authorized\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1b\n" +
-	"\tserved_by\x18\x03 \x01(\tR\bservedBy\"M\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"e\n" +
 	"\rChargeRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x02 \x01(\tR\tmessageId\"y\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x16\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\"\\\n" +
 	"\x0eChargeResponse\x12\x18\n" +
 	"\acharged\x18\x01 \x01(\bR\acharged\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x18\n" +
-	"\abalance\x18\x03 \x01(\x03R\abalance\x12\x1b\n" +
-	"\tserved_by\x18\x04 \x01(\tR\bservedBy2\xa0\x01\n" +
+	"\abalance\x18\x03 \x01(\x03R\abalance2\xa0\x01\n" +
 	"\x0fAccountsService\x12J\n" +
 	"\tAuthorize\x12\x1d.accounts.v1.AuthorizeRequest\x1a\x1e.accounts.v1.AuthorizeResponse\x12A\n" +
 	"\x06Charge\x12\x1a.accounts.v1.ChargeRequest\x1a\x1b.accounts.v1.ChargeResponseB@Z>github.com/okteto/messages/accounts/gen/accounts/v1;accountsv1b\x06proto3"

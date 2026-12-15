@@ -24,13 +24,12 @@ var ErrNotFound = errors.New("message not found")
 type Message struct {
 	ID        string `json:"id"`
 	AccountID string `json:"account_id"`
-	To        string `json:"to"`
-	Body      string `json:"body"`
-	Status    string `json:"status"`
+	// Type is the type of message, such as text. Cost is what the account pays for it.
+	Type   string `json:"type"`
+	Cost   int64  `json:"cost"`
+	Status string `json:"status"`
 	// Error explains why the message failed. Empty unless the status is failed.
-	Error string `json:"error,omitempty"`
-	// Trace lists every component that handled the message, as <component>@<namespace>.
-	Trace     []string  `json:"trace"`
+	Error     string    `json:"error,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -67,11 +66,10 @@ const schema = `
 CREATE TABLE IF NOT EXISTS messages (
 	id         TEXT PRIMARY KEY,
 	account_id TEXT NOT NULL,
-	recipient  TEXT NOT NULL,
-	body       TEXT NOT NULL,
+	type       TEXT NOT NULL,
+	cost       BIGINT NOT NULL,
 	status     TEXT NOT NULL,
 	error      TEXT NOT NULL DEFAULT '',
-	trace      TEXT[] NOT NULL DEFAULT '{}',
 	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -97,26 +95,22 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 
-const columns = "id, account_id, recipient, body, status, error, trace, created_at, updated_at"
+const columns = "id, account_id, type, cost, status, error, created_at, updated_at"
 
 func scan(row pgx.Row) (Message, error) {
 	var m Message
-	err := row.Scan(&m.ID, &m.AccountID, &m.To, &m.Body, &m.Status, &m.Error, &m.Trace, &m.CreatedAt, &m.UpdatedAt)
+	err := row.Scan(&m.ID, &m.AccountID, &m.Type, &m.Cost, &m.Status, &m.Error, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Message{}, ErrNotFound
 	}
 	return m, err
 }
 
-// Create stores a new message in the queued status.
-func (s *Store) Create(ctx context.Context, accountID, to, body string, trace []string) (Message, error) {
-	id, err := newID()
-	if err != nil {
-		return Message{}, err
-	}
+// Create stores a new message in the queued status. NewID returns its id.
+func (s *Store) Create(ctx context.Context, id, accountID, messageType string, cost int64) (Message, error) {
 	return scan(s.pool.QueryRow(ctx,
-		"INSERT INTO messages (id, account_id, recipient, body, status, trace) VALUES ($1, $2, $3, $4, $5, $6) RETURNING "+columns,
-		id, accountID, to, body, StatusQueued, trace))
+		"INSERT INTO messages (id, account_id, type, cost, status) VALUES ($1, $2, $3, $4, $5) RETURNING "+columns,
+		id, accountID, messageType, cost, StatusQueued))
 }
 
 func (s *Store) Get(ctx context.Context, id string) (Message, error) {
@@ -142,20 +136,20 @@ func (s *Store) List(ctx context.Context, limit int) ([]Message, error) {
 	return messages, rows.Err()
 }
 
-// Finish moves a queued message to its final status and appends the
-// components that handled it to its trace. It reports whether the message was
-// still queued: a message that already finished is left untouched.
-func (s *Store) Finish(ctx context.Context, id, status, reason string, trace []string) (bool, error) {
+// Finish moves a queued message to its final status. It reports whether the
+// message was still queued: a message that already finished is left untouched.
+func (s *Store) Finish(ctx context.Context, id, status, reason string) (bool, error) {
 	tag, err := s.pool.Exec(ctx,
-		"UPDATE messages SET status = $2, error = $3, trace = trace || $4::text[], updated_at = now() WHERE id = $1 AND status = $5",
-		id, status, reason, trace, StatusQueued)
+		"UPDATE messages SET status = $2, error = $3, updated_at = now() WHERE id = $1 AND status = $4",
+		id, status, reason, StatusQueued)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
 }
 
-func newID() (string, error) {
+// NewID returns the id for a new message.
+func NewID() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", err

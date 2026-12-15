@@ -16,19 +16,24 @@ import (
 )
 
 type message struct {
-	ID        string   `json:"id"`
-	AccountID string   `json:"account_id"`
-	To        string   `json:"to"`
-	Body      string   `json:"body"`
-	Status    string   `json:"status"`
-	Error     string   `json:"error"`
-	Trace     []string `json:"trace"`
+	ID        string `json:"id"`
+	AccountID string `json:"account_id"`
+	Type      string `json:"type"`
+	Cost      int64  `json:"cost"`
+	Status    string `json:"status"`
+	Error     string `json:"error"`
 }
 
 type account struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Balance int64  `json:"balance"`
+}
+
+type messageType struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Cost int64  `json:"cost"`
 }
 
 type apiError struct {
@@ -93,39 +98,22 @@ func getAccount(t *testing.T, id string) account {
 	return a
 }
 
-// components returns the component of each entry of a trace, without its namespace.
-func components(t *testing.T, trace []string) []string {
-	t.Helper()
-	names := make([]string, 0, len(trace))
-	for _, entry := range trace {
-		name, namespace, found := strings.Cut(entry, "@")
-		if !found || name == "" || namespace == "" {
-			t.Fatalf("trace entry %q isn't <component>@<namespace>", entry)
-		}
-		names = append(names, name)
-	}
-	return names
-}
-
 func TestSendMessage(t *testing.T) {
-	before := getAccount(t, "demo")
+	// A photo costs 5.
+	const cost = 5
+	before := getAccount(t, "business")
 
 	var queued message
 	status := call(t, http.MethodPost, "/v2/messages", map[string]string{
-		"account_id": "demo",
-		"to":         "+15550100",
-		"body":       "Hello from the e2e tests",
+		"account_id": "business",
+		"type":       "photo",
 	}, &queued)
 	if status != http.StatusAccepted {
 		t.Fatalf("POST /v2/messages returned %d, want %d", status, http.StatusAccepted)
 	}
-	if queued.ID == "" || queued.Status != "queued" {
+	if queued.ID == "" || queued.Status != "queued" || queued.Type != "photo" || queued.Cost != cost {
 		t.Fatalf("unexpected message after sending it: %+v", queued)
 	}
-	if got, want := strings.Join(components(t, queued.Trace), ","), "delivery-api,accounts-grpc"; got != want {
-		t.Fatalf("trace after sending is %q, want %q", got, want)
-	}
-
 	// The worker delivers the message asynchronously.
 	var sent message
 	deadline := time.Now().Add(60 * time.Second)
@@ -145,15 +133,11 @@ func TestSendMessage(t *testing.T) {
 	if sent.Status != "sent" {
 		t.Fatalf("message %s finished as %q (%s), want sent", sent.ID, sent.Status, sent.Error)
 	}
-	if got, want := strings.Join(components(t, sent.Trace), ","), "delivery-api,accounts-grpc,delivery-worker,accounts-grpc"; got != want {
-		t.Fatalf("trace after delivery is %q, want %q", got, want)
-	}
-
-	// Other tests can send messages for the same account, so only check that
-	// the balance went down.
-	after := getAccount(t, "demo")
-	if after.Balance >= before.Balance {
-		t.Fatalf("balance went from %d to %d, want it to go down", before.Balance, after.Balance)
+	// Someone else can send messages from the same account at the same time,
+	// so only check that the balance went down by the cost or more.
+	after := getAccount(t, "business")
+	if before.Balance-after.Balance < cost {
+		t.Fatalf("balance went from %d to %d, want it to go down by %d or more", before.Balance, after.Balance, cost)
 	}
 
 	var list []message
@@ -177,22 +161,22 @@ func TestSendMessageIsRejected(t *testing.T) {
 		wantError  string
 	}{
 		{
-			name:       "account without balance",
-			body:       map[string]string{"account_id": "empty", "to": "+15550100", "body": "Hello"},
-			wantStatus: http.StatusForbidden,
-			wantError:  "insufficient balance",
-		},
-		{
 			name:       "unknown account",
-			body:       map[string]string{"account_id": "does-not-exist", "to": "+15550100", "body": "Hello"},
+			body:       map[string]string{"account_id": "does-not-exist", "type": "text"},
 			wantStatus: http.StatusForbidden,
 			wantError:  "account not found",
 		},
 		{
-			name:       "missing fields",
-			body:       map[string]string{"account_id": "demo"},
+			name:       "unknown type",
+			body:       map[string]string{"account_id": "business", "type": "does-not-exist"},
 			wantStatus: http.StatusBadRequest,
-			wantError:  "account_id, to and body are required",
+			wantError:  "unknown type of message",
+		},
+		{
+			name:       "missing fields",
+			body:       map[string]string{"account_id": "business"},
+			wantStatus: http.StatusBadRequest,
+			wantError:  "account_id and type are required",
 		},
 	}
 
@@ -216,8 +200,8 @@ func TestAccounts(t *testing.T) {
 	for _, a := range accounts {
 		ids[a.ID] = true
 	}
-	if !ids["demo"] || !ids["empty"] {
-		t.Fatalf("GET /v2/accounts returned %+v, want the demo and empty accounts", accounts)
+	if !ids["personal"] || !ids["business"] {
+		t.Fatalf("GET /v2/accounts returned %+v, want the personal and business accounts", accounts)
 	}
 
 	var got apiError
@@ -227,6 +211,26 @@ func TestAccounts(t *testing.T) {
 
 	if status := call(t, http.MethodGet, "/v2/messages/does-not-exist", nil, &got); status != http.StatusNotFound {
 		t.Fatalf("GET /v2/messages/does-not-exist returned %d, want %d", status, http.StatusNotFound)
+	}
+}
+
+func TestMessageTypes(t *testing.T) {
+	var types []messageType
+	if status := call(t, http.MethodGet, "/v2/messages/types", nil, &types); status != http.StatusOK {
+		t.Fatalf("GET /v2/messages/types returned %d", status)
+	}
+	costs := map[string]int64{}
+	for _, mt := range types {
+		costs[mt.ID] = mt.Cost
+	}
+	want := map[string]int64{"text": 1, "photo": 5, "video": 20}
+	if len(costs) != len(want) {
+		t.Fatalf("GET /v2/messages/types returned %+v, want %v", types, want)
+	}
+	for id, cost := range want {
+		if costs[id] != cost {
+			t.Fatalf("type %s costs %d, want %d", id, costs[id], cost)
+		}
 	}
 }
 
@@ -244,13 +248,13 @@ func TestFrontend(t *testing.T) {
 		t.Fatalf("GET / returned %d and isn't the page of the application", resp.StatusCode)
 	}
 
-	var config struct {
-		ServedBy string `json:"served_by"`
+	icon, err := client.Get(appURL(t) + "/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if status := call(t, http.MethodGet, "/config.json", nil, &config); status != http.StatusOK {
-		t.Fatalf("GET /config.json returned %d", status)
+	defer icon.Body.Close()
+	if icon.StatusCode != http.StatusOK || !strings.HasPrefix(icon.Header.Get("Content-Type"), "image/svg+xml") {
+		t.Fatalf("GET /favicon.svg returned %d %q, want the icon of the page", icon.StatusCode, icon.Header.Get("Content-Type"))
 	}
-	if got := strings.Join(components(t, []string{config.ServedBy}), ","); got != "frontend" {
-		t.Fatalf("the page is served by %q, want frontend", config.ServedBy)
-	}
+
 }

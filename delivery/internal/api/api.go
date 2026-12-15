@@ -11,6 +11,7 @@ import (
 	"time"
 
 	accountsv1 "github.com/okteto/messages/delivery/gen/accounts/v1"
+	"github.com/okteto/messages/delivery/internal/catalog"
 	"github.com/okteto/messages/delivery/internal/queue"
 	"github.com/okteto/messages/delivery/internal/store"
 )
@@ -19,14 +20,12 @@ type API struct {
 	Store     *store.Store
 	Publisher *queue.Publisher
 	Accounts  accountsv1.AccountsServiceClient
-	// ServedBy identifies this component, such as delivery-api@staging.
-	ServedBy string
 }
 
 type sendRequest struct {
 	AccountID string `json:"account_id"`
-	To        string `json:"to"`
-	Body      string `json:"body"`
+	// Type is the id of a type of message, such as text.
+	Type string `json:"type"`
 }
 
 func (a *API) Handler() http.Handler {
@@ -36,6 +35,9 @@ func (a *API) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /v2/messages", a.send)
 	mux.HandleFunc("GET /v2/messages", a.list)
+	mux.HandleFunc("GET /v2/messages/types", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, catalog.Types)
+	})
 	mux.HandleFunc("GET /v2/messages/{id}", a.get)
 	return mux
 }
@@ -46,43 +48,57 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
 		return
 	}
-	req.AccountID, req.To = strings.TrimSpace(req.AccountID), strings.TrimSpace(req.To)
-	if req.AccountID == "" || req.To == "" || strings.TrimSpace(req.Body) == "" {
-		writeError(w, http.StatusBadRequest, "account_id, to and body are required")
+	req.AccountID, req.Type = strings.TrimSpace(req.AccountID), strings.TrimSpace(req.Type)
+	if req.AccountID == "" || req.Type == "" {
+		writeError(w, http.StatusBadRequest, "account_id and type are required")
+		return
+	}
+	messageType, found := catalog.Find(req.Type)
+	if !found {
+		writeError(w, http.StatusBadRequest, "unknown type of message")
 		return
 	}
 
-	callCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	auth, err := a.Accounts.Authorize(callCtx, &accountsv1.AuthorizeRequest{AccountId: req.AccountID})
-	if err != nil {
-		slog.Error("authorize failed", "account", req.AccountID, "error", err)
-		writeError(w, http.StatusBadGateway, "could not reach the accounts service")
-		return
-	}
-	if !auth.GetAuthorized() {
-		writeError(w, http.StatusForbidden, auth.GetReason())
-		return
-	}
-
-	message, err := a.Store.Create(r.Context(), req.AccountID, req.To, req.Body, []string{a.ServedBy, auth.GetServedBy()})
+	id, err := store.NewID()
 	if err != nil {
 		slog.Error("create message failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "could not store the message")
 		return
 	}
+	log := slog.With("message", id, "account", req.AccountID, "type", messageType.ID, "cost", messageType.Cost)
+
+	callCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	auth, err := a.Accounts.Authorize(callCtx, &accountsv1.AuthorizeRequest{AccountId: req.AccountID, Amount: messageType.Cost, MessageId: id})
+	if err != nil {
+		log.Error("authorize failed", "error", err)
+		writeError(w, http.StatusBadGateway, "could not reach the accounts service")
+		return
+	}
+	if !auth.GetAuthorized() {
+		log.Info("message rejected", "reason", auth.GetReason())
+		writeError(w, http.StatusForbidden, auth.GetReason())
+		return
+	}
+
+	message, err := a.Store.Create(r.Context(), id, req.AccountID, messageType.ID, messageType.Cost)
+	if err != nil {
+		log.Error("create message failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "could not store the message")
+		return
+	}
 
 	if err := a.Publisher.Publish(r.Context(), queue.Delivery{MessageID: message.ID}); err != nil {
-		slog.Error("publish failed", "message", message.ID, "error", err)
+		log.Error("publish failed", "error", err)
 		// Nobody will deliver it: don't leave it queued forever.
-		if _, err := a.Store.Finish(context.WithoutCancel(r.Context()), message.ID, store.StatusFailed, "could not queue the message", nil); err != nil {
-			slog.Error("could not mark the message as failed", "message", message.ID, "error", err)
+		if _, err := a.Store.Finish(context.WithoutCancel(r.Context()), message.ID, store.StatusFailed, "could not queue the message"); err != nil {
+			log.Error("could not mark the message as failed", "error", err)
 		}
 		writeError(w, http.StatusServiceUnavailable, "could not queue the message")
 		return
 	}
 
-	slog.Info("message queued", "message", message.ID, "account", message.AccountID)
+	log.Info("message queued")
 	writeJSON(w, http.StatusAccepted, message)
 }
 

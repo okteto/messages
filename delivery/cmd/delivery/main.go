@@ -53,6 +53,10 @@ func main() {
 		os.Exit(2)
 	}
 
+	namespace := env("NAMESPACE", "local")
+	// Every log line says which service wrote it, and in which namespace.
+	slog.SetDefault(slog.Default().With("service", "delivery-"+component, "namespace", namespace))
+
 	s, err := store.Open(ctx, env("DATABASE_URL", "postgres://delivery:delivery@delivery-postgresql:5432/delivery"))
 	if err != nil {
 		fatal(err)
@@ -73,7 +77,7 @@ func main() {
 		store:     s,
 		accounts:  accountsv1.NewAccountsServiceClient(conn),
 		amqpURL:   env("AMQP_URL", "amqp://delivery:delivery@delivery-rabbitmq:5672/delivery"),
-		namespace: env("NAMESPACE", "local"),
+		namespace: namespace,
 	})
 	if err != nil {
 		fatal(err)
@@ -88,7 +92,6 @@ func runAPI(ctx context.Context, d deps) error {
 		Store:     d.store,
 		Publisher: publisher,
 		Accounts:  d.accounts,
-		ServedBy:  "delivery-api@" + d.namespace,
 	}
 	srv := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: a.Handler()}
 
@@ -115,7 +118,6 @@ func runWorker(ctx context.Context, d deps) error {
 	w := &worker.Worker{
 		Store:        d.store,
 		Accounts:     d.accounts,
-		ServedBy:     "delivery-worker@" + d.namespace,
 		DeliveryTime: deliveryTime,
 	}
 

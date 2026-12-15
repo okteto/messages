@@ -46,6 +46,9 @@ func main() {
 		os.Exit(2)
 	}
 
+	// Every log line says which service wrote it, and in which namespace.
+	slog.SetDefault(slog.Default().With("service", "accounts-"+component, "namespace", env("NAMESPACE", "local")))
+
 	s, err := store.Open(ctx, env("DATABASE_URL", "postgres://accounts:accounts@accounts-postgresql:5432/accounts"))
 	if err != nil {
 		fatal(err)
@@ -85,10 +88,7 @@ func runGRPC(ctx context.Context, s *store.Store) error {
 	}
 
 	srv := grpc.NewServer()
-	accountsv1.RegisterAccountsServiceServer(srv, &server.GRPC{
-		Store:    s,
-		ServedBy: "accounts-grpc@" + env("NAMESPACE", "local"),
-	})
+	accountsv1.RegisterAccountsServiceServer(srv, &server.GRPC{Store: s})
 	healthv1.RegisterHealthServer(srv, health.NewServer())
 
 	go func() {

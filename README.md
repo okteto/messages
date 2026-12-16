@@ -41,7 +41,7 @@ Requests with your divert header, `baggage: okteto-divert=cindy`, reach the serv
 
 Every service forwards the `baggage` header to the gRPC calls it makes and to the messages it publishes, so the header reaches the last service of the chain.
 
-> **Recommendation:** address the databases and queues that a subsystem owns with their namespace, such as `delivery-postgresql.cindy`. In your Overlay Namespace, a short name such as `delivery-postgresql` resolves to the Shared Namespace when the service doesn't exist in yours, and your code would write to the shared data without any error. With the namespace in the address, the service fails to start instead. Use short names only for the services of other subsystems, such as `accounts-grpc`: that is what lets Divert route those calls.
+> **Recommendation:** to avoid writes to the shared database, address the databases and queues that a subsystem owns with their namespace, such as `delivery-postgresql.cindy`. With Divert, a short name such as `delivery-postgresql` resolves to the Shared Namespace when the database is missing in your Overlay Namespace, and your code would write to the shared database without any error. With the namespace in the address, the service fails to start instead. Keep short names for the services of other subsystems, such as `accounts-grpc`: that is what lets Divert route those calls.
 
 ### Deploy several subsystems in one Overlay Namespace
 

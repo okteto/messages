@@ -28,9 +28,9 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The database belongs to this subsystem, so its address has the namespace.
-            # A short name would resolve to the Shared Namespace when the
-            # database is missing here.
+            # The address has the namespace to avoid writes to the shared database.
+            # With Divert, the short name "accounts-postgresql" resolves to the
+            # Shared Namespace when the database is missing in this namespace.
             - name: DATABASE_URL
               value: postgres://accounts:accounts@accounts-postgresql.{{ .Release.Namespace }}:5432/accounts
           readinessProbe:

@@ -15,10 +15,6 @@ spec:
       labels:
         app.kubernetes.io/name: delivery-api
         app.kubernetes.io/part-of: delivery
-      annotations:
-        # This pod calls accounts-grpc. With this annotation, Okteto Divert
-        # routes those calls by their baggage header.
-        divert.okteto.com: "true"
     spec:
       containers:
         - name: delivery-api

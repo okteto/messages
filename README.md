@@ -23,8 +23,13 @@ The Shared Namespace runs the whole application. The Okteto Manifest in the root
 
 ```bash
 okteto namespace create staging
+kubectl annotate namespace staging divert.okteto.com=true
 okteto deploy --wait
 ```
+
+The annotation adds the sidecar of Okteto Divert to every pod of the namespace. The sidecar routes the calls between services by their `baggage` header. Annotate the namespace before you deploy: a pod that is already running gets the sidecar when it is created again.
+
+To choose pod by pod, set the same annotation on a pod: `"false"` leaves the pod without the sidecar, and `"true"` adds it in a namespace without the annotation.
 
 ## Deploy a subsystem with Divert
 

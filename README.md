@@ -23,8 +23,13 @@ The Shared Namespace runs the whole application. The Okteto Manifest in the root
 
 ```bash
 okteto namespace create staging
+kubectl annotate namespace staging divert.okteto.com=true
 okteto deploy --wait
 ```
+
+The annotation adds the sidecar of Okteto Divert to every pod of the namespace. The sidecar routes the calls between services by their `baggage` header. Annotate the namespace before you deploy: a pod that is already running gets the sidecar when it is created again.
+
+To choose pod by pod, set the same annotation on a pod: `"false"` leaves the pod without the sidecar, and `"true"` adds it in a namespace without the annotation. In this application, PostgreSQL and RabbitMQ have it set to `"false"`. Do the same for your data stores, and for any other pod that makes no HTTP or gRPC calls to other services: the sidecar has nothing to route there, and the pod runs with one container less.
 
 ## Deploy a subsystem with Divert
 
@@ -37,9 +42,17 @@ okteto deploy -f delivery/okteto.yaml --wait --var SHARED_NAMESPACE=staging
 
 Without `SHARED_NAMESPACE`, the subsystem deploys without Divert.
 
-Requests with your divert header, `baggage: okteto-divert=cindy`, reach the services of your Overlay Namespace. The Shared Namespace serves every other request, and every service that you didn't deploy.
+Send your requests to the host of the Shared Namespace with your divert header, `baggage: okteto-divert=cindy`:
+
+```bash
+curl -H "baggage: okteto-divert=cindy" https://messages-staging.<your Okteto domain>/v2/messages
+```
+
+Requests with the header reach the services of your Overlay Namespace. The Shared Namespace serves every other request, and every service that you didn't deploy. In a browser, use an extension that adds the header to your requests.
 
 Every service forwards the `baggage` header to the gRPC calls it makes and to the messages it publishes, so the header reaches the last service of the chain.
+
+> **Recommendation:** to avoid writes to the shared database, address the databases and queues that a subsystem owns with their namespace, such as `delivery-postgresql.cindy`. With Divert, a short name such as `delivery-postgresql` resolves to the Shared Namespace when the database is missing in your Overlay Namespace, and your code would write to the shared database without any error. With the namespace in the address, the service fails to start instead. Keep short names for the services of other subsystems, such as `accounts-grpc`: that is what lets Divert route those calls.
 
 ### Deploy several subsystems in one Overlay Namespace
 

@@ -15,4 +15,7 @@ deploy:
   # Without it, the Shared Namespace is the namespace you deploy to, and Okteto
   # skips Divert.
   divert:
-    namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
+    # The Services of the Shared Namespace that this subsystem replaces.
+    services:
+      - name: delivery-api
+        namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}

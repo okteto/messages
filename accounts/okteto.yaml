@@ -20,11 +20,3 @@ deploy:
         namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
       - name: accounts-grpc
         namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
-    # The routes of the Shared Namespace that make the host of the application.
-    hosts:
-      - httpRoute: frontend
-        namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
-      - httpRoute: delivery-api
-        namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
-      - httpRoute: accounts-api
-        namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}

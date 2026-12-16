@@ -37,7 +37,13 @@ okteto deploy -f delivery/okteto.yaml --wait --var SHARED_NAMESPACE=staging
 
 Without `SHARED_NAMESPACE`, the subsystem deploys without Divert.
 
-Requests with your divert header, `baggage: okteto-divert=cindy`, reach the services of your Overlay Namespace. The Shared Namespace serves every other request, and every service that you didn't deploy.
+Send your requests to the host of the Shared Namespace with your divert header, `baggage: okteto-divert=cindy`:
+
+```bash
+curl -H "baggage: okteto-divert=cindy" https://messages-staging.<your Okteto domain>/v2/messages
+```
+
+Requests with the header reach the services of your Overlay Namespace. The Shared Namespace serves every other request, and every service that you didn't deploy. In a browser, use an extension that adds the header to your requests.
 
 Every service forwards the `baggage` header to the gRPC calls it makes and to the messages it publishes, so the header reaches the last service of the chain.
 

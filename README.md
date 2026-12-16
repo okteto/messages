@@ -29,7 +29,7 @@ okteto deploy --wait
 
 The annotation adds the sidecar of Okteto Divert to every pod of the namespace. The sidecar routes the calls between services by their `baggage` header. Annotate the namespace before you deploy: a pod that is already running gets the sidecar when it is created again.
 
-To choose pod by pod, set the same annotation on a pod: `"false"` leaves the pod without the sidecar, and `"true"` adds it in a namespace without the annotation.
+To choose pod by pod, set the same annotation on a pod: `"false"` leaves the pod without the sidecar, and `"true"` adds it in a namespace without the annotation. In this application, PostgreSQL and RabbitMQ have it set to `"false"`. Do the same for your data stores, and for any other pod that makes no HTTP or gRPC calls to other services: the sidecar has nothing to route there, and the pod runs with one container less.
 
 ## Deploy a subsystem with Divert
 

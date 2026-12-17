@@ -19,7 +19,7 @@ INFO message sent service=delivery-worker namespace=cindy message=faa6e5870599f5
 
 ## Deploy the Shared Namespace
 
-The Shared Namespace runs the whole application. The Okteto Manifest in the root of the repository deploys the three subsystems, without Divert:
+The Shared Namespace runs the whole application. The Okteto Manifest in the root of the repository deploys the three subsystems. It deploys the Okteto Manifest of each one with `--no-divert`, which ignores its `divert` section:
 
 ```bash
 okteto namespace create staging
@@ -33,14 +33,14 @@ To choose pod by pod, set the same annotation on a pod: `"false"` leaves the pod
 
 ## Deploy a subsystem with Divert
 
-Create your own namespace, the Overlay Namespace, and deploy only the subsystem you change, with its Okteto Manifest. Set `SHARED_NAMESPACE` to the name of the Shared Namespace:
+Create your own namespace, the Overlay Namespace, and deploy only the subsystem you change, with its Okteto Manifest:
 
 ```bash
 okteto namespace create cindy
-okteto deploy -f delivery/okteto.yaml --wait --var SHARED_NAMESPACE=staging
+okteto deploy -f delivery/okteto.yaml --wait
 ```
 
-Without `SHARED_NAMESPACE`, the subsystem deploys without Divert.
+The `divert` section of that Okteto Manifest lists the services of the Shared Namespace that the subsystem replaces. The Shared Namespace is `staging` unless you set another one, with `--var SHARED_NAMESPACE=<namespace>`.
 
 Send your requests to the host of the Shared Namespace with your divert header, `baggage: okteto-divert=cindy`:
 
@@ -59,8 +59,8 @@ Every service forwards the `baggage` header to the gRPC calls it makes and to th
 Divert composes. To change two subsystems at once, deploy both in the same Overlay Namespace:
 
 ```bash
-okteto deploy -f accounts/okteto.yaml --wait --var SHARED_NAMESPACE=staging
-okteto deploy -f delivery/okteto.yaml --wait --var SHARED_NAMESPACE=staging
+okteto deploy -f accounts/okteto.yaml --wait
+okteto deploy -f delivery/okteto.yaml --wait
 ```
 
 The subsystems of your Overlay Namespace talk to each other. `delivery-api` and `delivery-worker` call `accounts-grpc` by its service name. That name resolves to your Overlay Namespace first, and to the Shared Namespace when you didn't deploy the service. So your delivery subsystem calls your accounts subsystem, and the Shared Namespace still serves the frontend.

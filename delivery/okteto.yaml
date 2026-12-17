@@ -10,12 +10,12 @@ deploy:
   commands:
     - name: Deploy the delivery subsystem
       command: helm upgrade --install delivery chart --set image=${OKTETO_BUILD_DELIVERY_IMAGE}
-  # To deploy this subsystem with Divert, set SHARED_NAMESPACE to the Shared
-  # Namespace: okteto deploy -f delivery/okteto.yaml --var SHARED_NAMESPACE=staging
-  # Without it, the Shared Namespace is the namespace you deploy to, and Okteto
-  # skips Divert.
+  # The Shared Namespace is "staging". To use another one, set SHARED_NAMESPACE:
+  # okteto deploy -f delivery/okteto.yaml --var SHARED_NAMESPACE=my-staging
+  # To deploy this subsystem without Divert, as the Okteto Manifest in the root
+  # of the repository does: okteto deploy -f delivery/okteto.yaml --no-divert
   divert:
     # The Services of the Shared Namespace that this subsystem replaces.
     services:
       - name: delivery-api
-        namespace: ${SHARED_NAMESPACE:-$OKTETO_NAMESPACE}
+        namespace: ${SHARED_NAMESPACE:-staging}

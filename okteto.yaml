@@ -1,13 +1,14 @@
 # Deploys the whole application by deploying the Okteto Manifest of each subsystem.
 # Use it for the Shared Namespace, or for a full replica of the application.
+# --no-divert ignores the divert section of the Okteto Manifest of each subsystem.
 deploy:
   commands:
     - name: Deploy the accounts subsystem
-      command: okteto deploy -f accounts/okteto.yaml --wait
+      command: okteto deploy -f accounts/okteto.yaml --wait --no-divert
     - name: Deploy the delivery subsystem
-      command: okteto deploy -f delivery/okteto.yaml --wait
+      command: okteto deploy -f delivery/okteto.yaml --wait --no-divert
     - name: Deploy the frontend subsystem
-      command: okteto deploy -f frontend/okteto.yaml --wait
+      command: okteto deploy -f frontend/okteto.yaml --wait --no-divert
 
 test:
   e2e:

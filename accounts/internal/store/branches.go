@@ -37,7 +37,7 @@ type branch struct {
 }
 
 // BranchName returns the name of the database branch of a divert key.
-// branch/chart/branch.sh follows the same rule to create it.
+// branch/branch.sh follows the same rule to create it.
 func BranchName(key string) string {
 	if name := branchPrefix + key; len(name) <= maxNameLength {
 		return name

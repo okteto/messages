@@ -1,7 +1,0 @@
-# The namespace with the shared accounts database.
-sharedNamespace: staging
-
-# Creates the branch again, from the current data of the shared database.
-reset: false
-
-image: postgres:18-alpine

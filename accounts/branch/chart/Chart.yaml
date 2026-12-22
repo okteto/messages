@@ -1,5 +1,0 @@
-apiVersion: v2
-name: accounts-branch
-description: A branch of the accounts database for the requests of one Overlay Namespace
-type: application
-version: 0.1.0

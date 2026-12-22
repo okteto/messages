@@ -31,15 +31,15 @@ func openStore(t *testing.T) *Store {
 	return s
 }
 
-// runBranch runs branch/chart/branch.sh in the container of TEST_POSTGRES_CONTAINER.
+// runBranch runs branch/branch.sh in the container of TEST_POSTGRES_CONTAINER.
 func runBranch(t *testing.T, args ...string) {
 	t.Helper()
-	script, err := os.Open("../../branch/chart/branch.sh")
+	script, err := os.Open("../../branch/branch.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer script.Close()
-	cmd := exec.Command("docker", append([]string{"exec", "-i", "-e", "PGUSER=accounts", os.Getenv("TEST_POSTGRES_CONTAINER"), "sh", "-s", "--"}, args...)...)
+	cmd := exec.Command("docker", append([]string{"exec", "-i", os.Getenv("TEST_POSTGRES_CONTAINER"), "sh", "-s", "--"}, args...)...)
 	cmd.Stdin = script
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("branch.sh %v: %v\n%s", args, err, out)

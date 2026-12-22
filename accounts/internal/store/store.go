@@ -15,6 +15,7 @@ import (
 var (
 	ErrNotFound            = errors.New("account not found")
 	ErrInsufficientBalance = errors.New("insufficient balance")
+	ErrBranchDeleted       = errors.New("the database branch of this divert key was deleted")
 )
 
 type Account struct {
@@ -79,6 +80,11 @@ INSERT INTO accounts (id, name, balance) VALUES
 	('personal', 'Personal', 100),
 	('business', 'Business', 1000)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS deleted_branches (
+	key        TEXT PRIMARY KEY,
+	deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `
 
 // Migrate creates the schema and the seed accounts. Every component of the

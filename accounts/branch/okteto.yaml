@@ -1,0 +1,11 @@
+# Creates a branch of the accounts database of the Shared Namespace for this
+# namespace. The shared accounts services use it for the requests with the divert
+# header of this namespace, so you don't need to deploy them.
+name: accounts-branch
+
+deploy:
+  commands:
+    - name: Create the branch of the accounts database
+      # The branch keeps its data when you deploy again. To start again from the
+      # current data of the Shared Namespace, set RESET_BRANCH=true.
+      command: helm upgrade --install accounts-branch chart --set sharedNamespace=${SHARED_NAMESPACE:-staging} --set reset=${RESET_BRANCH:-false}

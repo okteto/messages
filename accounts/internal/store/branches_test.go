@@ -2,10 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/okteto/messages/accounts/internal/baggage"
 )
@@ -28,10 +31,10 @@ func openStore(t *testing.T) *Store {
 	return s
 }
 
-// runBranch runs scripts/branch.sh in the container of TEST_POSTGRES_CONTAINER.
+// runBranch runs branch/chart/branch.sh in the container of TEST_POSTGRES_CONTAINER.
 func runBranch(t *testing.T, args ...string) {
 	t.Helper()
-	script, err := os.Open("../../scripts/branch.sh")
+	script, err := os.Open("../../branch/chart/branch.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,9 +105,9 @@ func TestBranchesAreIsolated(t *testing.T) {
 
 func TestBranchLifecycle(t *testing.T) {
 	s := openStore(t)
-	const key = "lifecycle-test"
+	// A new key in every run: the previous one was deleted a moment ago.
+	key := fmt.Sprintf("lifecycle-%d", time.Now().UnixNano())
 	runBranch(t, "refresh")
-	runBranch(t, "drop", key)
 	t.Cleanup(func() { runBranch(t, "drop", key) })
 
 	// Without a branch, the request uses the shared database.
@@ -122,19 +125,28 @@ func TestBranchLifecycle(t *testing.T) {
 		t.Fatalf("got %d after a refresh, want %d", got, shared-1)
 	}
 
-	// Creating the branch again discards its data, with the service running.
+	// A deleted branch rejects its requests: they don't reach the shared database.
 	runBranch(t, "drop", key)
-	if got := balance(t, as(t, key), s); got != shared {
-		t.Fatalf("got %d after deleting the branch, want the shared balance %d", got, shared)
+	if _, err := s.Charge(as(t, key), "business", "late", 1); !errors.Is(err, ErrBranchDeleted) {
+		t.Fatalf("got %v after deleting the branch, want %v", err, ErrBranchDeleted)
 	}
+	// Until some time passes, when its key can use the shared database again.
+	if _, err := s.pool.Exec(t.Context(), "UPDATE deleted_branches SET deleted_at = now() - interval '2 hours' WHERE key = $1", key); err != nil {
+		t.Fatal(err)
+	}
+	if got := balance(t, as(t, key), s); got != shared {
+		t.Fatalf("got %d long after deleting the branch, want the shared balance %d", got, shared)
+	}
+
+	// Creating the branch again discards its data, with the service running.
 	runBranch(t, "create", key)
 	if got := balance(t, as(t, key), s); got != shared {
 		t.Fatalf("got %d in the new branch, want %d", got, shared)
 	}
 
 	// The same without a request in between, so the pool has dead connections.
-	runBranch(t, "drop", key)
-	runBranch(t, "create", key)
+	charge(t, as(t, key), s)
+	runBranch(t, "reset", key)
 	if got := balance(t, as(t, key), s); got != shared {
 		t.Fatalf("got %d in the branch created again, want %d", got, shared)
 	}

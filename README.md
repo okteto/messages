@@ -66,3 +66,28 @@ okteto deploy -f delivery/okteto.yaml --wait
 The subsystems of your Overlay Namespace talk to each other. `delivery-api` and `delivery-worker` call `accounts-grpc` by its service name. That name resolves to your Overlay Namespace first, and to the Shared Namespace when you didn't deploy the service. So your delivery subsystem calls your accounts subsystem, and the Shared Namespace still serves the frontend.
 
 The accounts and delivery subsystems are separate Development Environments, so you can add one to your Overlay Namespace, or redeploy it, without touching the other.
+
+### Isolate the data of the shared accounts services
+
+If you deploy only the delivery subsystem, your messages are charged by the `accounts-grpc` service of the Shared Namespace. To keep those charges out of the shared database, create a branch of the accounts database for your Overlay Namespace:
+
+```bash
+okteto deploy -f accounts/branch/okteto.yaml
+```
+
+A branch is a copy of the accounts database in the same PostgreSQL server. The application chooses the database, not Divert: for each request, the data access layer of the accounts services ([`branches.go`](accounts/internal/store/branches.go)) reads the divert key from the `baggage` header and uses the branch of that key. Requests without a key, or whose key has no branch, use the shared database.
+
+```bash
+curl https://messages-staging.<your Okteto domain>/v2/accounts                                      # the shared balances
+curl -H "baggage: okteto-divert=cindy" https://messages-staging.<your Okteto domain>/v2/accounts    # the balances of cindy
+```
+
+- **Start again from the current data:** a branch doesn't get the later changes of the shared database. Deploy it again with `--var RESET_BRANCH=true`.
+- **Delete the branch:** run `okteto destroy --name accounts-branch`. For the next hour, the accounts services reject the requests with your key, so a message that is still in a queue isn't charged to the shared database.
+- **Change the schema:** the shared accounts services run the shared code, which can fail with the schema of your branch. Deploy the accounts subsystem in your Overlay Namespace instead.
+
+Branches use the `clone` method of PostgreSQL 18. In a filesystem with reflinks, such as XFS, they are copy-on-write: a branch takes milliseconds and only uses disk for the data that changes. In other filesystems, each branch is a full copy, which is fine for the size of this database. To use XFS, create a StorageClass with `csi.storage.k8s.io/fstype: xfs`, and set it when you deploy the Shared Namespace for the first time:
+
+```bash
+okteto deploy --wait --var POSTGRESQL_STORAGE_CLASS=<your XFS StorageClass>
+```

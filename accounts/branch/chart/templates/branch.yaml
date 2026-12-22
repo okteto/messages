@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: accounts-branch
+data:
+  branch.sh: |
+{{ .Files.Get "branch.sh" | indent 4 }}
+{{- range $command, $hook := dict (ternary "reset" "create" .Values.reset) "post-install,post-upgrade" "drop" "pre-delete" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: accounts-branch-{{ $command }}
+  annotations:
+    helm.sh/hook: {{ $hook }}
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      annotations:
+        divert.okteto.com: "false"
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: branch
+          image: {{ $.Values.image | quote }}
+          command: ["sh", "/scripts/branch.sh", {{ $command | quote }}, {{ $.Release.Namespace | quote }}]
+          env:
+            - name: PGHOST
+              value: accounts-postgresql.{{ $.Values.sharedNamespace }}
+            - name: PGUSER
+              value: accounts
+            - name: PGPASSWORD
+              value: accounts
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: accounts-branch
+{{- end }}

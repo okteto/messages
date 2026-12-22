@@ -83,7 +83,7 @@ curl -H "baggage: okteto-divert=cindy" https://messages-staging.<your Okteto dom
 ```
 
 - **Start again from the current data:** a branch doesn't get the later changes of the shared database. Deploy it again with `--var BRANCH_COMMAND=reset`.
-- **Delete the branch:** run `okteto destroy -f accounts/branch/okteto.yaml` before you delete your namespace. Deleting the namespace doesn't run the destroy commands, so the branch would stay in the shared server. For the next hour, the accounts services reject the requests with your key, so a message that is still in a queue isn't charged to the shared database.
+- **Delete the branch:** run `okteto destroy -f accounts/branch/okteto.yaml`. For the next hour, the accounts services reject the requests with your key, so a message that is still in a queue isn't charged to the shared database.
 - **Change the schema:** the shared accounts services run the shared code, which can fail with the schema of your branch. Deploy the accounts subsystem in your Overlay Namespace instead.
 
 Branches use the `clone` method of PostgreSQL 18. In a filesystem with reflinks, such as XFS, they are copy-on-write: a branch takes milliseconds and only uses disk for the data that changes. In other filesystems, each branch is a full copy, which is fine for the size of this database. To use XFS, create a StorageClass with `csi.storage.k8s.io/fstype: xfs`, and set it when you deploy the Shared Namespace for the first time:

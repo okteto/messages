@@ -19,7 +19,7 @@ INFO message sent service=delivery-worker namespace=cindy message=faa6e5870599f5
 
 ## Deploy the Shared Namespace
 
-The Shared Namespace runs the whole application. The Okteto Manifest in the root of the repository deploys the three subsystems. It deploys the Okteto Manifest of each one with `--no-divert`, which ignores its `divert` section:
+The Shared Namespace runs the whole application. The Okteto Manifest in the root of the repository deploys the three subsystems. It deploys the Okteto Manifest of each one with `--divert=false`, which ignores its `divert` section:
 
 ```bash
 okteto namespace create staging

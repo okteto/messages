@@ -69,6 +69,12 @@ create() {
 # The key is recorded first: the accounts services reject its requests for a
 # while, so a message that is still in a queue isn't charged to the shared database.
 drop() {
+	# The Shared Namespace can be deleted first. Without this check, the namespace
+	# of the branch couldn't be deleted.
+	if ! pg_isready -q -t 10; then
+		echo "the shared database isn't available: there is no branch to delete"
+		return
+	fi
 	sql -v name="$(branch_name "$1")" -v key="$1" <<-SQL
 		INSERT INTO deleted_branches (key) VALUES (:'key') ON CONFLICT (key) DO UPDATE SET deleted_at = now();
 		DROP DATABASE IF EXISTS :"name" WITH (FORCE);

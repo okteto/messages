@@ -10,7 +10,7 @@ deploy:
   # The Shared Namespace is "staging". To use another one, set SHARED_NAMESPACE:
   # okteto deploy -f frontend/okteto.yaml --var SHARED_NAMESPACE=my-staging
   # To deploy this subsystem without Divert, as the Okteto Manifest in the root
-  # of the repository does: okteto deploy -f frontend/okteto.yaml --no-divert
+  # of the repository does: okteto deploy -f frontend/okteto.yaml --divert=false
   divert:
     # The Services of the Shared Namespace that this subsystem replaces.
     services:

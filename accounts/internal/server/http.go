@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/okteto/messages/accounts/internal/baggage"
 	"github.com/okteto/messages/accounts/internal/store"
 )
 
@@ -41,7 +42,8 @@ func NewHTTP(s *store.Store) http.Handler {
 		writeJSON(w, http.StatusOK, account)
 	})
 
-	return mux
+	// The store chooses the database of a request by its baggage header.
+	return baggage.Middleware(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

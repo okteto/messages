@@ -1,0 +1,23 @@
+# Creates a branch of the accounts database of the Shared Namespace for this
+# namespace. The shared accounts services use it for the requests with the divert
+# header of this namespace, so you don't need to deploy them.
+#
+# The Shared Namespace is "staging". To use another one, set SHARED_NAMESPACE in
+# both commands:
+# okteto deploy -f accounts/branch/okteto.yaml --var SHARED_NAMESPACE=my-staging
+# SHARED_NAMESPACE=my-staging okteto destroy -f accounts/branch/okteto.yaml
+name: accounts-branch
+
+deploy:
+  image: postgres:18-alpine
+  commands:
+    - name: Create the branch of the accounts database
+      # The branch keeps its data when you deploy again. To start again from the
+      # current data of the shared database, set BRANCH_COMMAND=reset.
+      command: PGHOST=accounts-postgresql.${SHARED_NAMESPACE:-staging} sh branch.sh ${BRANCH_COMMAND:-create} ${OKTETO_NAMESPACE}
+
+destroy:
+  image: postgres:18-alpine
+  commands:
+    - name: Delete the branch of the accounts database
+      command: PGHOST=accounts-postgresql.${SHARED_NAMESPACE:-staging} sh branch.sh drop ${OKTETO_NAMESPACE}

@@ -66,3 +66,36 @@ okteto deploy -f delivery/okteto.yaml --wait
 The subsystems of your Overlay Namespace talk to each other. `delivery-api` and `delivery-worker` call `accounts-grpc` by its service name. That name resolves to your Overlay Namespace first, and to the Shared Namespace when you didn't deploy the service. So your delivery subsystem calls your accounts subsystem, and the Shared Namespace still serves the frontend.
 
 The accounts and delivery subsystems are separate Development Environments, so you can add one to your Overlay Namespace, or redeploy it, without touching the other.
+
+### The data of your Overlay Namespace
+
+The accounts and delivery subsystems bring their own PostgreSQL server when you deploy them, so their writes stay in your Overlay Namespace. In this application the new database starts empty: the services create their tables at startup, and the accounts subsystem adds its two accounts. In your application, it could also start with fixtures, or with a copy of the data of the Shared Namespace. See [Data Cloning](https://www.okteto.com/docs/application-environments/divert/data-cloning/).
+
+The subsystems you don't deploy keep using the databases of the Shared Namespace. For example, if you deploy only the delivery subsystem, the shared `accounts-grpc` service charges your messages to the shared accounts.
+
+### Optional: get your own copy of the accounts data
+
+If you want your own copy of the accounts data without deploying the accounts subsystem, run this command in your Overlay Namespace:
+
+```bash
+okteto deploy -f accounts/branch/okteto.yaml
+```
+
+From then on, the shared accounts services use your copy for the requests with your divert header, and the shared data for the rest:
+
+```bash
+curl https://messages-staging.<your Okteto domain>/v2/accounts                                      # the shared balances
+curl -H "baggage: okteto-divert=cindy" https://messages-staging.<your Okteto domain>/v2/accounts    # your balances
+```
+
+The copy is a branch: another database in the same PostgreSQL server. The application chooses the database, not Divert: for each request, the data access layer of the accounts services ([`branches.go`](accounts/internal/store/branches.go)) reads the divert key from the `baggage` header and uses the branch of that key. Requests without a key, or whose key has no branch, use the shared database.
+
+- **Start again from the current data:** a branch doesn't get the later changes of the shared database. Deploy it again with `--var BRANCH_COMMAND=reset`.
+- **Delete the branch:** run `okteto destroy -f accounts/branch/okteto.yaml`. For the next hour, the accounts services reject the requests with your key, so a message that is still in a queue isn't charged to the shared database.
+- **Change the schema:** the shared accounts services run the shared code, which can fail with the schema of your branch. Deploy the accounts subsystem in your Overlay Namespace instead.
+
+Branches use the `clone` method of PostgreSQL 18. In a filesystem with reflinks, such as XFS, they are copy-on-write: a branch takes milliseconds and only uses disk for the data that changes. In other filesystems, each branch is a full copy, which is fine for the size of this database. To use XFS, create a StorageClass with `csi.storage.k8s.io/fstype: xfs`, and set it when you deploy the Shared Namespace for the first time:
+
+```bash
+okteto deploy --wait --var POSTGRESQL_STORAGE_CLASS=<your XFS StorageClass>
+```

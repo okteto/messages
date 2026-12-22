@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,7 @@ import (
 var (
 	ErrNotFound            = errors.New("account not found")
 	ErrInsufficientBalance = errors.New("insufficient balance")
+	ErrBranchDeleted       = errors.New("the database branch of this divert key was deleted")
 )
 
 type Account struct {
@@ -23,7 +25,12 @@ type Account struct {
 }
 
 type Store struct {
+	// pool is the shared database.
 	pool *pgxpool.Pool
+
+	mu sync.Mutex
+	// branches are the open database branches, by the name of their database.
+	branches map[string]branch
 }
 
 // Open connects to PostgreSQL, waiting for it to accept connections.
@@ -36,7 +43,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	for {
 		err = pool.Ping(ctx)
 		if err == nil {
-			return &Store{pool: pool}, nil
+			return &Store{pool: pool, branches: map[string]branch{}}, nil
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			pool.Close()
@@ -47,6 +54,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 }
 
 func (s *Store) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, b := range s.branches {
+		b.pool.Close()
+	}
 	s.pool.Close()
 }
 
@@ -68,6 +80,11 @@ INSERT INTO accounts (id, name, balance) VALUES
 	('personal', 'Personal', 100),
 	('business', 'Business', 1000)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS deleted_branches (
+	key        TEXT PRIMARY KEY,
+	deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `
 
 // Migrate creates the schema and the seed accounts. Every component of the
@@ -89,8 +106,12 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 func (s *Store) Get(ctx context.Context, id string) (Account, error) {
+	db, err := s.db(ctx)
+	if err != nil {
+		return Account{}, err
+	}
 	var a Account
-	err := s.pool.QueryRow(ctx, "SELECT id, name, balance FROM accounts WHERE id = $1", id).Scan(&a.ID, &a.Name, &a.Balance)
+	err = db.QueryRow(ctx, "SELECT id, name, balance FROM accounts WHERE id = $1", id).Scan(&a.ID, &a.Name, &a.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
@@ -98,7 +119,11 @@ func (s *Store) Get(ctx context.Context, id string) (Account, error) {
 }
 
 func (s *Store) List(ctx context.Context) ([]Account, error) {
-	rows, err := s.pool.Query(ctx, "SELECT id, name, balance FROM accounts ORDER BY id")
+	db, err := s.db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, "SELECT id, name, balance FROM accounts ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +133,11 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 // Charge deducts the cost of a message from the balance of an account and
 // returns the new balance. Charging the same message again changes nothing.
 func (s *Store) Charge(ctx context.Context, accountID, messageID string, amount int64) (int64, error) {
-	tx, err := s.pool.Begin(ctx)
+	db, err := s.db(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := db.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}

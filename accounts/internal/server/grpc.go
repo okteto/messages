@@ -41,7 +41,7 @@ func (g *GRPC) Authorize(ctx context.Context, req *accountsv1.AuthorizeRequest) 
 
 	account, err := g.Store.Get(ctx, req.GetAccountId())
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrBranchDeleted):
 		log.Info("not authorized", "reason", err.Error())
 		return &accountsv1.AuthorizeResponse{Reason: err.Error()}, nil
 	case err != nil:
@@ -64,7 +64,7 @@ func (g *GRPC) Charge(ctx context.Context, req *accountsv1.ChargeRequest) (*acco
 
 	balance, err := g.Store.Charge(ctx, req.GetAccountId(), req.GetMessageId(), req.GetAmount())
 	switch {
-	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrInsufficientBalance):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrInsufficientBalance), errors.Is(err, store.ErrBranchDeleted):
 		log.Info("not charged", "reason", err.Error(), "balance", balance)
 		return &accountsv1.ChargeResponse{Reason: err.Error(), Balance: balance}, nil
 	case err != nil:

@@ -34,20 +34,22 @@ spec:
               value: accounts
             - name: POSTGRES_DB
               value: accounts
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "accounts", "-d", "accounts"]
             periodSeconds: 5
           volumeMounts:
             - name: data
-              mountPath: /var/lib/postgresql/data
+              # The image of PostgreSQL 18 keeps its data in 18/docker, below this directory.
+              mountPath: /var/lib/postgresql
   volumeClaimTemplates:
     - metadata:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
+        {{- with .Values.postgresql.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
         resources:
           requests:
             storage: {{ .Values.postgresql.storage }}

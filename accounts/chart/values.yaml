@@ -2,5 +2,8 @@
 image: ""
 
 postgresql:
-  image: postgres:17-alpine
+  image: postgres:18-alpine
   storage: 1Gi
+  # The branches of the database are copy-on-write only in a filesystem with
+  # reflinks, such as XFS. In other filesystems, each one is a full copy.
+  storageClass: ""

@@ -21,6 +21,7 @@ import (
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 
 	accountsv1 "github.com/okteto/messages/accounts/gen/accounts/v1"
+	"github.com/okteto/messages/accounts/internal/baggage"
 	"github.com/okteto/messages/accounts/internal/server"
 	"github.com/okteto/messages/accounts/internal/store"
 )
@@ -87,7 +88,7 @@ func runGRPC(ctx context.Context, s *store.Store) error {
 		return err
 	}
 
-	srv := grpc.NewServer()
+	srv := grpc.NewServer(grpc.UnaryInterceptor(baggage.UnaryServerInterceptor))
 	accountsv1.RegisterAccountsServiceServer(srv, &server.GRPC{Store: s})
 	healthv1.RegisterHealthServer(srv, health.NewServer())
 

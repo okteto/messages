@@ -20,3 +20,13 @@ deploy:
         namespace: ${SHARED_NAMESPACE:-staging}
       - name: accounts-grpc
         namespace: ${SHARED_NAMESPACE:-staging}
+    # Optional: uncomment it to get your own host, messages-<your namespace>, which
+    # adds your divert header to every request. The host of the application has three
+    # HTTPRoutes, one for each subsystem, and it needs all of them.
+    # hosts:
+    #   - httpRoute: frontend
+    #     namespace: ${SHARED_NAMESPACE:-staging}
+    #   - httpRoute: delivery-api
+    #     namespace: ${SHARED_NAMESPACE:-staging}
+    #   - httpRoute: accounts-api
+    #     namespace: ${SHARED_NAMESPACE:-staging}

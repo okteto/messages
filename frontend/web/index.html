@@ -89,6 +89,20 @@
     #result { margin-top: 16px; min-height: 24px; text-align: center; font-weight: 600; }
     #result.ok { color: var(--ok); }
     #result.error { color: var(--danger); }
+
+    h2 { margin: 40px 0 10px; font-size: 16px; font-weight: 600; }
+    #messages { margin: 0; padding: 0; list-style: none; }
+    .message {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+    }
+    .message > :last-child { text-align: right; }
+    .message-name, .message-detail { display: block; }
+    .message-name { font-weight: 600; }
+    .message-detail { font-size: 14px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -113,6 +127,12 @@
       <button type="submit" id="send" disabled>Send</button>
       <p id="result" role="status" aria-live="polite"></p>
     </form>
+
+    <section aria-labelledby="messages-title">
+      <h2 id="messages-title">Messages sent</h2>
+      <p class="muted" id="messages-note">Loading…</p>
+      <ul id="messages"></ul>
+    </section>
   </main>
 
   <script>
@@ -171,6 +191,37 @@
       })));
     }
 
+    // Draws the messages already sent, the most recent first. The API also
+    // returns the ones that are still queued or that failed.
+    async function refreshMessages() {
+      try {
+        const sent = (await api("/v2/messages")).filter((message) => message.status === "sent");
+        $("messages").replaceChildren(...sent.map((message) => {
+          const type = types.find((t) => t.id === message.type);
+          const account = accounts.find((a) => a.id === message.account_id);
+          const date = new Date(message.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+          const left = element("div");
+          left.append(
+            element("span", "message-name", type ? type.name : message.type),
+            element("span", "message-detail", date),
+          );
+          const right = element("div");
+          right.append(
+            element("span", "message-name", credits(message.cost)),
+            element("span", "message-detail", account ? account.name : message.account_id),
+          );
+          const item = element("li", "message");
+          item.append(left, right);
+          return item;
+        }));
+        $("messages-note").textContent = "No messages sent yet.";
+        $("messages-note").hidden = sent.length > 0;
+      } catch (error) {
+        $("messages-note").textContent = `Could not load the messages: ${error.message}.`;
+        $("messages-note").hidden = false;
+      }
+    }
+
     // The message is delivered in the background: wait until it is sent or it fails.
     async function waitForDelivery(message) {
       for (let attempt = 0; attempt < 60 && message.status === "queued"; attempt++) {
@@ -210,6 +261,7 @@
         showResult("error", `The ${type.name.toLowerCase()} was not sent: ${reason}.`);
       }
       await refreshAccounts().catch(() => {});
+      await refreshMessages();
       $("send").disabled = false;
     });
 
@@ -222,12 +274,16 @@
       } catch (error) {
         showResult("error", `Could not load the application: ${error.message}.`);
       }
+      await refreshMessages();
     }
 
     start();
-    // Someone else can send a message with the same accounts, so keep the balances up to date.
-    setInterval(() => {
-      if (!document.hidden && !$("send").disabled) refreshAccounts().catch(() => {});
+    // Someone else can send a message with the same accounts, so keep the balances
+    // and the messages up to date.
+    setInterval(async () => {
+      if (document.hidden || $("send").disabled) return;
+      await refreshAccounts().catch(() => {});
+      await refreshMessages();
     }, 5000);
   </script>
 </body>

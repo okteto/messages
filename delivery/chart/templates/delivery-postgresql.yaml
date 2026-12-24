@@ -16,10 +16,6 @@ spec:
       labels:
         app.kubernetes.io/name: delivery-postgresql
         app.kubernetes.io/part-of: delivery
-      annotations:
-        # This pod makes no calls to other services, so it doesn't need the
-        # sidecar of Okteto Divert, even in a namespace that enables it.
-        divert.okteto.com: "false"
     spec:
       containers:
         - name: postgresql

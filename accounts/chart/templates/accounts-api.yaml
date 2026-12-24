@@ -28,11 +28,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The address has the namespace to avoid writes to the shared database.
-            # With Divert, the short name "accounts-postgresql" resolves to the
-            # Shared Namespace when the database is missing in this namespace.
             - name: DATABASE_URL
-              value: postgres://accounts:accounts@accounts-postgresql.{{ .Release.Namespace }}:5432/accounts
+              value: postgres://accounts:accounts@accounts-postgresql:5432/accounts
           readinessProbe:
             httpGet:
               path: /healthz
